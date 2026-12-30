@@ -1,0 +1,29 @@
+name: release-artifact
+
+on:
+  push:
+    branches: [ 'release-build/**' ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+      - run: ./.github/gh-actions-runner-xcode-select.sh
+      - run: brew install bash
+      - run: HOMEBREW_DISABLE_LOAD_FORMULA=1 brew update
+      - run: brew install swiftly
+      - run: swiftly init --skip-install --assume-yes --verbose && swiftly install
+      - run: ./build-release-yoke.sh --codesign-identity - --build-version 0.3.0
+      - run: cat ./.release/build-app.log
+        if: ${{ always() }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yoke-unsigned
+          path: .release/Yoke-v0.3.0.zip
+          if-no-files-found: error
