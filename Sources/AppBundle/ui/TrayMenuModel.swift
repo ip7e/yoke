@@ -12,6 +12,7 @@ public final class TrayMenuModel: ObservableObject {
     @Published var isEnabled: Bool = true
     @Published var workspaces: [WorkspaceViewModel] = []
     @Published var experimentalUISettings: ExperimentalUISettings = ExperimentalUISettings()
+    // periphery:ignore - Unused in Yoke, kept to stay close to upstream
     @Published var sponsorshipMessage: String = sponsorshipPrompts.randomElement().orDie()
 }
 

@@ -16,7 +16,7 @@ final class JoinWithCommandTest: XCTestCase {
         try await JoinWithCommand(args: JoinWithCmdArgs(rawArgs: [], direction: .right)).run(.defaultEnv, .emptyStdin)
         assertEquals(root.layoutDescription, .h_tiles([
             .window(0),
-            .v_tiles([
+            .v_accordion([
                 .window(1),
                 .window(2),
             ]),

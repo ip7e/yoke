@@ -54,6 +54,7 @@ func terminateApp() -> Never {
 }
 
 extension String {
+    // periphery:ignore - Unused in Yoke, kept to stay close to upstream
     func copyToClipboard() {
         let pasteboard = NSPasteboard.general
         pasteboard.declareTypes([.string], owner: nil)

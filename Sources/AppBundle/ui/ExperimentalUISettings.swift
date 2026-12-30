@@ -38,6 +38,7 @@ enum ExperimentalUISettingsItems: String {
     case displayStyle
 }
 
+// periphery:ignore - Unused in Yoke, kept to stay close to upstream
 @MainActor
 func getExperimentalUISettingsMenu(viewModel: TrayMenuModel) -> some View {
     let color = AppearanceTheme.current == .dark ? Color.white : Color.black
