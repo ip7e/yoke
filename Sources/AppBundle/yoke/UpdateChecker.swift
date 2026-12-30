@@ -2,17 +2,15 @@ import AppKit
 import Common
 
 @MainActor
-class UpdateChecker: ObservableObject {
+final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
     @Published var availableVersion: String? = nil
     @Published var isHomebrew: Bool = false
 
     private let repo = "ip7e/yoke"
-    private let stateURL: URL = {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/yoke/update-check.json")
-    }()
+    private let stateURL: URL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".config/yoke/update-check.json")
 
     private init() {
         let path = Bundle.main.executablePath ?? ProcessInfo.processInfo.arguments.first ?? ""
@@ -27,7 +25,8 @@ class UpdateChecker: ObservableObject {
 
     private func loadState() -> State {
         guard let data = try? Data(contentsOf: stateURL),
-              let state = try? JSONDecoder().decode(State.self, from: data) else {
+              let state = try? JSONDecoder().decode(State.self, from: data)
+        else {
             return State()
         }
         return state
@@ -60,9 +59,10 @@ class UpdateChecker: ObservableObject {
         request.timeoutInterval = 10
 
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
-            guard let data = data, error == nil,
+            guard let data, error == nil,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tagName = json["tag_name"] as? String else {
+                  let tagName = json["tag_name"] as? String
+            else {
                 return
             }
 
@@ -70,7 +70,7 @@ class UpdateChecker: ObservableObject {
             let current = aeroSpaceAppVersion
 
             Task { @MainActor in
-                guard let self = self else { return }
+                guard let self else { return }
                 let newState = State(lastCheck: Date())
                 self.saveState(newState)
 
@@ -94,7 +94,7 @@ class UpdateChecker: ObservableObject {
     private func isNewer(remote: String, current: String) -> Bool {
         let r = remote.split(separator: ".").compactMap { Int($0) }
         let c = current.split(separator: ".").compactMap { Int($0) }
-        for i in 0..<max(r.count, c.count) {
+        for i in 0 ..< max(r.count, c.count) {
             let rv = i < r.count ? r[i] : 0
             let cv = i < c.count ? c[i] : 0
             if rv > cv { return true }

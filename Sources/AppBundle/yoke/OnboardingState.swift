@@ -18,7 +18,7 @@ enum YokeFeature: String, Codable, CaseIterable {
 // MARK: - Onboarding state
 
 @MainActor
-class OnboardingState: ObservableObject {
+final class OnboardingState: ObservableObject {
     static let shared = OnboardingState()
 
     /// Current step. 0 = not started, -1 = complete, 1+ = in progress
@@ -172,12 +172,11 @@ class OnboardingState: ObservableObject {
 
         func scheduleNext() {
             let ch = chars[idx]
-            let base: Double
-            if ch == "." || ch == "!" { base = 0.12 }
-            else if ch == "," { base = 0.08 }
-            else if ch == "\n" { base = 0.10 }
-            else { base = 0.035 }
-            let jitter = Double.random(in: -0.015...0.025)
+            let base: Double = if ch == "." || ch == "!" { 0.12 }
+            else if ch == "," { 0.08 }
+            else if ch == "\n" { 0.10 }
+            else { 0.035 }
+            let jitter = Double.random(in: -0.015 ... 0.025)
             let delay = max(0.02, base + jitter)
 
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -462,12 +461,12 @@ class OnboardingState: ObservableObject {
         yokeLog("onboarding: advance from step \(step)")
         removeKeyMonitors()
         switch step {
-        case 4: confirmWindowsReady()
-        case 5: startResizeStep()
-        case 6: startFloatStep()
-        case 7: startModifiersStep()
-        case 8: startHelpStep()
-        default: break
+            case 4: confirmWindowsReady()
+            case 5: startResizeStep()
+            case 6: startFloatStep()
+            case 7: startModifiersStep()
+            case 8: startHelpStep()
+            default: break
         }
     }
 

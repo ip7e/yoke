@@ -49,14 +49,14 @@ struct YokeView: View {
                 .fill(
                     LinearGradient(
                         colors: [Color(white: 0.94), Color(white: 0.86)],
-                        startPoint: .top, endPoint: .bottom
-                    )
+                        startPoint: .top, endPoint: .bottom,
+                    ),
                 )
                 .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
                 .overlay(
                     RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
-                )
+                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1),
+                ),
         )
         .padding(12)
     }
@@ -80,8 +80,8 @@ struct YokeView: View {
                 .fill(
                     RadialGradient(
                         colors: [Color(white: 0.78), Color(white: 0.72)],
-                        center: .center, startRadius: 0, endRadius: sz * 0.3
-                    )
+                        center: .center, startRadius: 0, endRadius: sz * 0.3,
+                    ),
                 )
                 .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
                 .frame(width: sz * 0.55, height: sz * 0.55)
@@ -95,12 +95,12 @@ struct YokeView: View {
                 .fill(
                     LinearGradient(
                         colors: [Color(white: 0.95), Color(white: 0.82)],
-                        startPoint: .top, endPoint: .bottom
-                    )
+                        startPoint: .top, endPoint: .bottom,
+                    ),
                 )
                 .shadow(color: .black.opacity(0.2), radius: 2, y: 2)
                 .overlay(
-                    Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 0.5)
+                    Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 0.5),
                 )
                 .frame(width: size, height: size)
             VStack(spacing: 0) {
@@ -137,32 +137,32 @@ struct YokeView: View {
                     .fill(
                         LinearGradient(
                             colors: [Color(white: 0.97), Color(white: 0.85)],
-                            startPoint: .top, endPoint: .bottom
-                        )
+                            startPoint: .top, endPoint: .bottom,
+                        ),
                     )
                 RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(
                         LinearGradient(
                             colors: [Color.white.opacity(0.8), Color.white.opacity(0.1)],
-                            startPoint: .top, endPoint: .bottom
+                            startPoint: .top, endPoint: .bottom,
                         ),
-                        lineWidth: 1
+                        lineWidth: 1,
                     )
-            }
+            },
         )
     }
 }
 
 // MARK: - Floating panel
 
-class YokePanel: NSPanel {
+final class YokePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
 // MARK: - App delegate
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     var panel: YokePanel!
     var timer: Timer?
 
@@ -176,7 +176,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             contentRect: NSRect(x: 0, y: 0, width: content.fittingSize.width, height: content.fittingSize.height),
             styleMask: [.nonactivatingPanel],
             backing: .buffered,
-            defer: false
+            defer: false,
         )
         panel.isFloatingPanel = true
         panel.level = .floating

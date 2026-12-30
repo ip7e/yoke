@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor
-class KeyState: ObservableObject {
+final class KeyState: ObservableObject {
     static let shared = KeyState()
     @Published var pressedKey: String? = nil
     @Published var altHeld: Bool = false

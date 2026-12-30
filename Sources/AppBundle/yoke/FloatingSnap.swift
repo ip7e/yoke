@@ -2,7 +2,7 @@ import AppKit
 import Common
 
 @MainActor
-class FloatingSnap {
+final class FloatingSnap {
     static let shared = FloatingSnap()
 
     enum Edge { case left, right, none }
@@ -34,11 +34,11 @@ class FloatingSnap {
         trackedWindowId = windowId
 
         switch dir {
-        case .left:  centered = false; snapHorizontal(to: .left)
-        case .right: centered = false; snapHorizontal(to: .right)
-        case .up:    centered = false; snapVertical(to: .top)
-        case .down:  centered = false; snapVertical(to: .bottom)
-        case .center: snapCenter()
+            case .left:  centered = false; snapHorizontal(to: .left)
+            case .right: centered = false; snapHorizontal(to: .right)
+            case .up:    centered = false; snapVertical(to: .top)
+            case .down:  centered = false; snapVertical(to: .bottom)
+            case .center: snapCenter()
         }
 
         if centered {
@@ -112,7 +112,7 @@ class FloatingSnap {
             // Full width, full height
             macWin.setAxFrame(
                 CGPoint(x: s.topLeftX, y: s.topLeftY),
-                CGSize(width: s.width, height: s.height)
+                CGSize(width: s.width, height: s.height),
             )
         } else {
             // Compact: 70% width, 80% height, centered

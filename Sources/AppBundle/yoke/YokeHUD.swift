@@ -247,7 +247,7 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
                 keyCode: keyCode,
                 shift: flags.contains(.maskShift),
                 alt: flags.contains(.maskAlternate),
-                cmd: flags.contains(.maskCommand)
+                cmd: flags.contains(.maskCommand),
             )
 
             // If this key is registered, let it through (HotKey already handled it)
@@ -273,7 +273,7 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
             }
             return nil // swallow
         },
-        userInfo: nil
+        userInfo: nil,
     ) else {
         return nil
     }
@@ -391,7 +391,7 @@ func focusedWindowFrame() -> NSRect? {
             x: CGFloat(rect.topLeftX),
             y: flippedY,
             width: CGFloat(rect.width),
-            height: CGFloat(rect.height)
+            height: CGFloat(rect.height),
         )
     }
 
@@ -411,7 +411,7 @@ func focusedWindowFrame() -> NSRect? {
     return nil
 }
 
-class BorderView: NSView {
+final class BorderView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let cfg = activeSkin.borderConfig
@@ -421,7 +421,7 @@ class BorderView: NSView {
 
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: cfg.glowRadius,
-                       color: CGColor(red: cfg.glowColor.r, green: cfg.glowColor.g, blue: cfg.glowColor.b, alpha: cfg.glowColor.a))
+                      color: CGColor(red: cfg.glowColor.r, green: cfg.glowColor.g, blue: cfg.glowColor.b, alpha: cfg.glowColor.a))
         ctx.setStrokeColor(CGColor(red: cfg.color.r, green: cfg.color.g, blue: cfg.color.b, alpha: cfg.color.a))
         ctx.setLineWidth(cfg.strokeWidth)
         ctx.addPath(path)
@@ -447,7 +447,7 @@ func showFocusBorder() {
             contentRect: borderFrame,
             styleMask: .borderless,
             backing: .buffered,
-            defer: false
+            defer: false,
         )
         win.isOpaque = false
         win.backgroundColor = .clear

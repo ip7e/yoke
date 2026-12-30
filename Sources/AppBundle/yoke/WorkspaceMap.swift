@@ -10,7 +10,7 @@ struct WindowInfo {
 }
 
 @MainActor
-class WorkspaceMap: ObservableObject {
+final class WorkspaceMap: ObservableObject {
     static let shared = WorkspaceMap()
     @Published var windows: [WindowInfo] = []
     @Published var screenSize: CGSize = CGSize(width: 1920, height: 1080)
@@ -22,7 +22,7 @@ class WorkspaceMap: ObservableObject {
         occupiedWorkspaces = Set(
             Workspace.all
                 .filter { !$0.isEffectivelyEmpty }
-                .map { $0.name }
+                .map { $0.name },
         )
 
         guard let screen = NSScreen.main else { return }

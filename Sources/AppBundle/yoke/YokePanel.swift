@@ -18,7 +18,7 @@ final class YokePanel {
             contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
             styleMask: [.nonactivatingPanel, .borderless, .hudWindow, .utilityWindow],
             backing: .buffered,
-            defer: false
+            defer: false,
         )
         p.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 3)
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

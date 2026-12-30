@@ -4,7 +4,7 @@ import HotKey
 // MARK: - Yoke's own hotkey manager (independent of aerospace's config system)
 
 @MainActor
-class YokeKeys {
+final class YokeKeys {
     static let shared = YokeKeys()
     private var hotkeys: [String: HotKey] = [:]
     private(set) var isActive = false
@@ -150,7 +150,7 @@ class YokeKeys {
             keyCode: UInt16(key.carbonKeyCode),
             shift: mods.contains(.shift),
             alt: mods.contains(.option),
-            cmd: mods.contains(.command)
+            cmd: mods.contains(.command),
         ))
     }
 

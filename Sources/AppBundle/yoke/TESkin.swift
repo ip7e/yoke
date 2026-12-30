@@ -23,7 +23,7 @@ struct TESkin: YokeSkin {
             glowRadius: 14,
             strokeWidth: 4,
             padding: -8,
-            cornerRadius: 14
+            cornerRadius: 14,
         )
     }
 
@@ -34,7 +34,7 @@ struct TESkin: YokeSkin {
 
 // MARK: - Figma-exact colors
 
-private struct TE {
+private enum TE {
     // Body: Figma gradient rgb(226,226,226) → rgb(176,176,176)
     static let bodyLight = Color(white: 0.886)
     static let bodyDark  = Color(white: 0.690)
@@ -65,7 +65,7 @@ private let u3 = unit * 3 + gap * 2 // 126
 // MARK: - Tape animation state
 
 @MainActor
-class TapeState: ObservableObject {
+final class TapeState: ObservableObject {
     static let shared = TapeState()
     @Published var angle: Double = 0
     @Published var ticks: Int = 0
@@ -95,33 +95,33 @@ private struct TEView: View {
 
     var actionName: String {
         switch keys.pressedKey {
-        case "W": return "FOCUS ↑"
-        case "A": return "FOCUS ←"
-        case "S": return "FOCUS ↓"
-        case "D": return "FOCUS →"
-        case "Q": return "SIZE −"
-        case "E": return "SIZE +"
-        case "⌥W": return "MOVE ↑"
-        case "⌥A": return "MOVE ←"
-        case "⌥S": return "MOVE ↓"
-        case "⌥D": return "MOVE →"
-        case "⇧W": return "MRG ↑"
-        case "⇧A": return "MRG ←"
-        case "⇧S": return "MRG ↓"
-        case "⇧D": return "MRG →"
-        case "⇧Q": return "SIZE −"
-        case "⇧E": return "SIZE +"
-        case "T": return "TILES"
-        case "Y": return "ACCORD"
-        case "F": return "FLOAT"
-        case "C": return "CENTER"
-        case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-            return "WS \(keys.pressedKey!)"
-        case "⌥1", "⌥2", "⌥3", "⌥4", "⌥5", "⌥6", "⌥7", "⌥8", "⌥9",
-             "⇧1", "⇧2", "⇧3", "⇧4", "⇧5", "⇧6", "⇧7", "⇧8", "⇧9":
-            let n = keys.pressedKey!.dropFirst()
-            return "→ WS \(n)"
-        default: return "READY"
+            case "W": return "FOCUS ↑"
+            case "A": return "FOCUS ←"
+            case "S": return "FOCUS ↓"
+            case "D": return "FOCUS →"
+            case "Q": return "SIZE −"
+            case "E": return "SIZE +"
+            case "⌥W": return "MOVE ↑"
+            case "⌥A": return "MOVE ←"
+            case "⌥S": return "MOVE ↓"
+            case "⌥D": return "MOVE →"
+            case "⇧W": return "MRG ↑"
+            case "⇧A": return "MRG ←"
+            case "⇧S": return "MRG ↓"
+            case "⇧D": return "MRG →"
+            case "⇧Q": return "SIZE −"
+            case "⇧E": return "SIZE +"
+            case "T": return "TILES"
+            case "Y": return "ACCORD"
+            case "F": return "FLOAT"
+            case "C": return "CENTER"
+            case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+                return "WS \(keys.pressedKey!)"
+            case "⌥1", "⌥2", "⌥3", "⌥4", "⌥5", "⌥6", "⌥7", "⌥8", "⌥9",
+                 "⇧1", "⇧2", "⇧3", "⇧4", "⇧5", "⇧6", "⇧7", "⇧8", "⇧9":
+                let n = keys.pressedKey!.dropFirst()
+                return "→ WS \(n)"
+            default: return "READY"
         }
     }
 
@@ -133,8 +133,8 @@ private struct TEView: View {
                 .fill(
                     LinearGradient(
                         colors: [TE.bodyLight, TE.bodyDark],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
+                        startPoint: .topLeading, endPoint: .bottomTrailing,
+                    ),
                 )
                 .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
 
@@ -338,8 +338,8 @@ private struct TEView: View {
                                 .init(color: Color(white: 0.85), location: 1.0),
                             ],
                             center: .init(x: 0.45, y: 0.42),
-                            startRadius: 0, endRadius: bodySz * 0.52
-                        )
+                            startRadius: 0, endRadius: bodySz * 0.52,
+                        ),
                     )
                     .frame(width: bodySz, height: bodySz)
 
@@ -364,8 +364,8 @@ private struct TEView: View {
                         RadialGradient(
                             colors: [Color(white: 0.90), Color(white: 0.80)],
                             center: .init(x: 0.42, y: 0.38),
-                            startRadius: 0, endRadius: capBSz * 0.48
-                        )
+                            startRadius: 0, endRadius: capBSz * 0.48,
+                        ),
                     )
                     .frame(width: capBSz, height: capBSz)
                     .offset(x: dx * 0.1, y: dy * 0.1)
@@ -375,8 +375,8 @@ private struct TEView: View {
                         RadialGradient(
                             colors: [Color(red: 0.14, green: 0.14, blue: 0.20), TE.capDark],
                             center: .init(x: 0.42, y: 0.36),
-                            startRadius: 0, endRadius: capSz * 0.48
-                        )
+                            startRadius: 0, endRadius: capSz * 0.48,
+                        ),
                     )
                     .frame(width: capSz, height: capSz)
                     .offset(x: dx, y: dy)
@@ -385,7 +385,6 @@ private struct TEView: View {
                     .fill(Color.white.opacity(tilted ? 0.03 : 0.14))
                     .frame(width: capSz * 0.5, height: capSz * 0.22)
                     .offset(x: dx - 0.5, y: dy - capSz * 0.12)
-
             } // end dpadEnabled
 
             // LEDs — always visible (flash during boot even when dpad disabled)
@@ -397,10 +396,10 @@ private struct TEView: View {
                 guard bp >= 0.02 && bp < 0.88 else { return false }
                 // Irregular flicker pattern — orange has faster rhythm
                 let t = bp * 40 // ~40 "ticks" over the boot
-                let pattern: [Bool] = [true,true,false,true,false,false,true,true,true,false,
-                                       true,false,true,true,false,true,false,false,false,true,
-                                       true,true,false,false,true,true,true,true,false,true,
-                                       false,true,true,true,true,true,true,true,true,true]
+                let pattern: [Bool] = [true, true, false, true, false, false, true, true, true, false,
+                                       true, false, true, true, false, true, false, false, false, true,
+                                       true, true, false, false, true, true, true, true, false, true,
+                                       false, true, true, true, true, true, true, true, true, true]
                 let idx = Int(t) % pattern.count
                 // Settle to solid on in final stretch
                 if bp >= 0.75 { return true }
@@ -410,9 +409,9 @@ private struct TEView: View {
                 guard bp >= 0.15 && bp < 0.92 else { return false }
                 // Green has slower, offset rhythm
                 let t = bp * 30
-                let pattern: [Bool] = [false,false,true,false,true,true,false,false,true,true,
-                                       true,false,false,true,false,true,true,false,true,false,
-                                       true,true,true,false,true,true,true,true,true,true]
+                let pattern: [Bool] = [false, false, true, false, true, true, false, false, true, true,
+                                       true, false, false, true, false, true, true, false, true, false,
+                                       true, true, true, false, true, true, true, true, true, true]
                 let idx = Int(t) % pattern.count
                 if bp >= 0.75 { return true }
                 return pattern[idx]
@@ -490,8 +489,8 @@ private struct TEView: View {
                                     ? [modColor!.opacity(0.35), modColor!.opacity(0.25)]
                                     : [Color(white: 0.22), Color(white: 0.05)],
                         startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                        endPoint: .bottomTrailing,
+                    ),
                 )
 
             // Inner border
@@ -502,7 +501,7 @@ private struct TEView: View {
                         : poweredOff
                             ? Color(white: 0.08)
                             : modColor?.opacity(0.4) ?? Color(white: 0.25),
-                    lineWidth: 1
+                    lineWidth: 1,
                 )
 
             // Boot sequence canvas overlay
@@ -526,12 +525,12 @@ private struct TEView: View {
                         // ── TV static (chunky blocks, early boot) ──
                         if p < 0.25 && bri > 0.03 {
                             let blockSz: CGFloat = 4
-                            for _ in 0..<40 {
-                                let bx = CGFloat(Int.random(in: 0..<Int(w / blockSz))) * blockSz
-                                let by = CGFloat(Int.random(in: 0..<Int(h / blockSz))) * blockSz
+                            for _ in 0 ..< 40 {
+                                let bx = CGFloat(Int.random(in: 0 ..< Int(w / blockSz))) * blockSz
+                                let by = CGFloat(Int.random(in: 0 ..< Int(h / blockSz))) * blockSz
                                 var block = Path()
                                 block.addRect(CGRect(x: bx, y: by, width: blockSz, height: blockSz * 0.5))
-                                ctx.fill(block, with: .color(.white.opacity(Double.random(in: 0.05...0.25))))
+                                ctx.fill(block, with: .color(.white.opacity(Double.random(in: 0.05 ... 0.25))))
                             }
                         }
 
@@ -539,7 +538,7 @@ private struct TEView: View {
                         if p >= 0.08 && p < 0.20 {
                             let barCount = 3
                             let seed = Int(p * 200)
-                            for i in 0..<barCount {
+                            for i in 0 ..< barCount {
                                 let barY = CGFloat((seed * 7 + i * 31) % Int(h))
                                 var bar = Path()
                                 bar.addRect(CGRect(x: 0, y: barY, width: w, height: 2))
@@ -567,11 +566,10 @@ private struct TEView: View {
                             let letters: [String] = ["Y", "O", "K", "E"]
                             let charW: CGFloat = 9 // monospace character width at size 12
                             let bigCharW: CGFloat = 12 // at size 16
-                            let chars: Int
-                            if p < 0.56 {
-                                chars = min(Int((p - 0.36) / 0.05) + 1, 4)
+                            let chars: Int = if p < 0.56 {
+                                min(Int((p - 0.36) / 0.05) + 1, 4)
                             } else {
-                                chars = 4
+                                4
                             }
 
                             let showCursor = p < 0.56 && chars < 4 && Int(p * 60) % 2 == 0
@@ -584,12 +582,12 @@ private struct TEView: View {
 
                             if p < 0.60 || p >= 0.75 {
                                 let textAlpha: CGFloat = isBig ? 0.95 : 0.85
-                                for i in 0..<chars {
+                                for i in 0 ..< chars {
                                     ctx.draw(
                                         Text(letters[i])
                                             .font(.system(size: fontSize, weight: .black, design: .monospaced))
                                             .foregroundColor(orange.opacity(textAlpha)),
-                                        at: CGPoint(x: startX + cw * CGFloat(i), y: textY)
+                                        at: CGPoint(x: startX + cw * CGFloat(i), y: textY),
                                     )
                                 }
                                 // Blinking cursor after last typed char
@@ -598,7 +596,7 @@ private struct TEView: View {
                                         Text("_")
                                             .font(.system(size: fontSize, weight: .black, design: .monospaced))
                                             .foregroundColor(orange.opacity(0.6)),
-                                        at: CGPoint(x: startX + cw * CGFloat(chars), y: textY)
+                                        at: CGPoint(x: startX + cw * CGFloat(chars), y: textY),
                                     )
                                 }
                             }
@@ -609,7 +607,7 @@ private struct TEView: View {
                                     Text("v1.0")
                                         .font(.system(size: 6, weight: .bold, design: .monospaced))
                                         .foregroundColor(.white.opacity(0.35)),
-                                    at: CGPoint(x: w / 2, y: h / 2 + 8)
+                                    at: CGPoint(x: w / 2, y: h / 2 + 8),
                                 )
                             }
                         }
@@ -624,7 +622,7 @@ private struct TEView: View {
                                     Text(text)
                                         .font(.system(size: 6, weight: .bold, design: .monospaced))
                                         .foregroundColor(.green.opacity(0.6)),
-                                    at: CGPoint(x: w / 2, y: 12 + CGFloat(i) * 10)
+                                    at: CGPoint(x: w / 2, y: 12 + CGFloat(i) * 10),
                                 )
                             }
                         }
@@ -666,22 +664,22 @@ private struct TEView: View {
                 // Onboarding steps: typewriter text with highlights + optional dots
                 let highlight: String = {
                     switch onboarding.step {
-                    case 3: return "⌘ ESC"
-                    case 4: return "⌘ ESC"
-                    case 5: return "WASD"
-                    case 6: return "Q/E"
-                    case 7: return "F"
-                    case 8: return ""
-                    case 9: return ""
-                    case 10: return "H"
-                    default: return ""
+                        case 3: return "⌘ ESC"
+                        case 4: return "⌘ ESC"
+                        case 5: return "WASD"
+                        case 6: return "Q/E"
+                        case 7: return "F"
+                        case 8: return ""
+                        case 9: return ""
+                        case 10: return "H"
+                        default: return ""
                     }
                 }()
                 VStack(alignment: .leading, spacing: 3) {
                     Spacer().frame(height: 8)
                     onboardingTypewriterText(onboarding.typewriterVisible, highlight: highlight)
                     if onboarding.showDots && onboarding.step == 4 {
-                        let dots = (0..<3).map { i in i < onboarding.windowDots ? "*" : "_" }.joined(separator: " ")
+                        let dots = (0 ..< 3).map { i in i < onboarding.windowDots ? "*" : "_" }.joined(separator: " ")
                         Text(dots)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(red: 1, green: 0.42, blue: 0).opacity(0.8))
@@ -822,180 +820,180 @@ private struct TEView: View {
             }
 
             if keys.helpPage == 0 && !onboarding.isActive && !onboarding.isBooting && !onboarding.isPoweredOff {
-            // Retro workspace map
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                let pad: CGFloat = 5
-                let mapPad: CGFloat = 12
-                let bottomPad: CGFloat = 10 // reserved for workspace bar
-                let scr = workspace.screenSize
-                let mapW = w - pad * 2
-                let mapH = h - pad * 2 - mapPad - bottomPad
-                let scale = min(mapW / max(scr.width, 1), mapH / max(scr.height, 1))
-                let offX = pad + (mapW - scr.width * scale) / 2
-                let offY = pad + mapPad + (mapH - scr.height * scale) / 2
+                // Retro workspace map
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let pad: CGFloat = 5
+                    let mapPad: CGFloat = 12
+                    let bottomPad: CGFloat = 10 // reserved for workspace bar
+                    let scr = workspace.screenSize
+                    let mapW = w - pad * 2
+                    let mapH = h - pad * 2 - mapPad - bottomPad
+                    let scale = min(mapW / max(scr.width, 1), mapH / max(scr.height, 1))
+                    let offX = pad + (mapW - scr.width * scale) / 2
+                    let offY = pad + mapPad + (mapH - scr.height * scale) / 2
 
-                // 8-bit palette for windows
-                let palette: [Color] = [
-                    Color(red: 0.20, green: 0.80, blue: 0.90), // cyan
-                    Color(red: 1.00, green: 0.85, blue: 0.15), // yellow
-                    Color(red: 0.20, green: 0.85, blue: 0.30), // green
-                    Color(red: 1.00, green: 0.45, blue: 0.20), // orange
-                    Color(red: 0.70, green: 0.40, blue: 1.00), // purple
-                    Color(red: 1.00, green: 0.30, blue: 0.40), // red
-                    Color(red: 0.30, green: 0.60, blue: 1.00), // blue
-                    Color(red: 1.00, green: 0.55, blue: 0.70), // pink
-                ]
+                    // 8-bit palette for windows
+                    let palette: [Color] = [
+                        Color(red: 0.20, green: 0.80, blue: 0.90), // cyan
+                        Color(red: 1.00, green: 0.85, blue: 0.15), // yellow
+                        Color(red: 0.20, green: 0.85, blue: 0.30), // green
+                        Color(red: 1.00, green: 0.45, blue: 0.20), // orange
+                        Color(red: 0.70, green: 0.40, blue: 1.00), // purple
+                        Color(red: 1.00, green: 0.30, blue: 0.40), // red
+                        Color(red: 0.30, green: 0.60, blue: 1.00), // blue
+                        Color(red: 1.00, green: 0.55, blue: 0.70), // pink
+                    ]
 
-                Canvas { ctx, size in
-                    // ── Header — shows mode when modifier held, otherwise YOKE + WIN ──
-                    if keys.altHeld || keys.shiftHeld {
-                        let mLabel = keys.altHeld ? "MOVE" : "MERGE"
-                        let mColor = keys.altHeld ? Color.green : Color(red: 1, green: 0.42, blue: 0)
-                        ctx.draw(
-                            Text("▸ \(mLabel)").font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(mColor.opacity(0.85)),
-                            at: CGPoint(x: w / 2, y: pad + 5)
-                        )
-                    } else {
-                        ctx.draw(
-                            Text("YOKE").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.5)),
-                            at: CGPoint(x: pad + 14, y: pad + 5)
-                        )
-                        let n = workspace.windows.count
-                        ctx.draw(
-                            Text("\(n) WIN").font(.system(size: 6, weight: .medium, design: .monospaced)).foregroundColor(.white.opacity(0.3)),
-                            at: CGPoint(x: w - pad - 14, y: pad + 5)
-                        )
-                    }
-
-                    // ── Map area (between header and workspace bar) ──
-                    if keys.errorFlash {
-                        // Error: centered text, no windows
-                        let mapMidY = offY + (h - pad - bottomPad - 4 - offY) / 2
-                        ctx.draw(
-                            Text("ERR WRONG KEY").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(.red.opacity(0.8)),
-                            at: CGPoint(x: w / 2, y: mapMidY)
-                        )
-                    } else {
-                        // ── Screen outline ──
-                        let screenRect = CGRect(x: offX, y: offY, width: scr.width * scale, height: scr.height * scale)
-                        ctx.stroke(Path(roundedRect: screenRect, cornerSize: CGSize(width: 1, height: 1)), with: .color(.white.opacity(0.08)), lineWidth: 0.5)
-
-                        // ── Window blocks (inset for gaps) ──
-                        let inset: CGFloat = 1.5
-                        for (i, win) in workspace.windows.enumerated() {
-                            let bx = offX + win.frame.origin.x * scale + inset
-                            let by = offY + win.frame.origin.y * scale + inset
-                            let bw = max(win.frame.width * scale - inset * 2, 3)
-                            let bh = max(win.frame.height * scale - inset * 2, 3)
-                            let rect = CGRect(x: bx, y: by, width: bw, height: bh)
-                            let cr = CGSize(width: 1.5, height: 1.5)
-                            let inMode = keys.altHeld || keys.shiftHeld
-                            let modeCol: Color = keys.altHeld ? .green : Color(red: 1, green: 0.42, blue: 0)
-                            let color = inMode
-                                ? (win.isFocused ? modeCol : Color.white)
-                                : palette[Int(win.windowId) % palette.count]
-
-                            // Windows
-                            ctx.fill(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.30 : (inMode ? 0.06 : 0.12))))
-                            if win.isFloating {
-                                let dash: [CGFloat] = [3, 2]
-                                var dashedPath = Path(roundedRect: rect, cornerSize: cr)
-                                ctx.stroke(dashedPath, with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), style: StrokeStyle(lineWidth: win.isFocused ? 1.2 : 0.5, dash: dash))
-                            } else {
-                                ctx.stroke(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), lineWidth: win.isFocused ? 1.2 : 0.5)
-                            }
-
-                            if win.isFocused {
-                                let scanSpeed = inMode ? 20 : 60
-                                let scanY = by + bh * (Double(tape.ticks % scanSpeed) / Double(scanSpeed))
-                                var scanLine = Path()
-                                scanLine.move(to: CGPoint(x: bx + 1, y: scanY))
-                                scanLine.addLine(to: CGPoint(x: bx + bw - 1, y: scanY))
-                                ctx.stroke(scanLine, with: .color(color.opacity(0.5)), lineWidth: 0.5)
-                            }
-                        }
-
-                        // ── Action text ──
-                        if keys.pressedKey != nil {
+                    Canvas { ctx, size in
+                        // ── Header — shows mode when modifier held, otherwise YOKE + WIN ──
+                        if keys.altHeld || keys.shiftHeld {
+                            let mLabel = keys.altHeld ? "MOVE" : "MERGE"
+                            let mColor = keys.altHeld ? Color.green : Color(red: 1, green: 0.42, blue: 0)
                             ctx.draw(
-                                Text("▸ \(actionName)").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.7)),
-                                at: CGPoint(x: w / 2, y: h - pad - 8)
-                            )
-                        }
-                    }
-
-                    // ── Workspace status bar ──
-                    let wsY = h - pad - 1.5
-                    let wsSpacing: CGFloat = 11
-                    let wsStart = w / 2 - wsSpacing * 4
-                    let modHeld = keys.altHeld
-                    for i in 1...9 {
-                        let label = "\(i)"
-                        let isActive = workspace.activeWorkspace == label
-                        let isOccupied = workspace.occupiedWorkspaces.contains(label)
-                        let x = wsStart + wsSpacing * CGFloat(i - 1)
-
-                        if isActive {
-                            // Active: bright accent
-                            ctx.draw(
-                                Text(label).font(.system(size: 7, weight: .black, design: .monospaced))
-                                    .foregroundColor(Color(red: 0.20, green: 0.80, blue: 0.90)),
-                                at: CGPoint(x: x, y: wsY)
-                            )
-                        } else if modHeld {
-                            // Modifier held: orange — "you can move here"
-                            ctx.draw(
-                                Text(label).font(.system(size: 7, weight: .bold, design: .monospaced))
-                                    .foregroundColor(Color.green.opacity(0.7)),
-                                at: CGPoint(x: x, y: wsY)
-                            )
-                        } else if isOccupied {
-                            // Occupied: dim white
-                            ctx.draw(
-                                Text(label).font(.system(size: 7, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.35)),
-                                at: CGPoint(x: x, y: wsY)
+                                Text("▸ \(mLabel)").font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(mColor.opacity(0.85)),
+                                at: CGPoint(x: w / 2, y: pad + 5),
                             )
                         } else {
-                            // Empty: barely visible
                             ctx.draw(
-                                Text(label).font(.system(size: 7, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.10)),
-                                at: CGPoint(x: x, y: wsY)
+                                Text("YOKE").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.5)),
+                                at: CGPoint(x: pad + 14, y: pad + 5),
                             )
+                            let n = workspace.windows.count
+                            ctx.draw(
+                                Text("\(n) WIN").font(.system(size: 6, weight: .medium, design: .monospaced)).foregroundColor(.white.opacity(0.3)),
+                                at: CGPoint(x: w - pad - 14, y: pad + 5),
+                            )
+                        }
+
+                        // ── Map area (between header and workspace bar) ──
+                        if keys.errorFlash {
+                            // Error: centered text, no windows
+                            let mapMidY = offY + (h - pad - bottomPad - 4 - offY) / 2
+                            ctx.draw(
+                                Text("ERR WRONG KEY").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(.red.opacity(0.8)),
+                                at: CGPoint(x: w / 2, y: mapMidY),
+                            )
+                        } else {
+                            // ── Screen outline ──
+                            let screenRect = CGRect(x: offX, y: offY, width: scr.width * scale, height: scr.height * scale)
+                            ctx.stroke(Path(roundedRect: screenRect, cornerSize: CGSize(width: 1, height: 1)), with: .color(.white.opacity(0.08)), lineWidth: 0.5)
+
+                            // ── Window blocks (inset for gaps) ──
+                            let inset: CGFloat = 1.5
+                            for (i, win) in workspace.windows.enumerated() {
+                                let bx = offX + win.frame.origin.x * scale + inset
+                                let by = offY + win.frame.origin.y * scale + inset
+                                let bw = max(win.frame.width * scale - inset * 2, 3)
+                                let bh = max(win.frame.height * scale - inset * 2, 3)
+                                let rect = CGRect(x: bx, y: by, width: bw, height: bh)
+                                let cr = CGSize(width: 1.5, height: 1.5)
+                                let inMode = keys.altHeld || keys.shiftHeld
+                                let modeCol: Color = keys.altHeld ? .green : Color(red: 1, green: 0.42, blue: 0)
+                                let color = inMode
+                                    ? (win.isFocused ? modeCol : Color.white)
+                                    : palette[Int(win.windowId) % palette.count]
+
+                                // Windows
+                                ctx.fill(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.30 : (inMode ? 0.06 : 0.12))))
+                                if win.isFloating {
+                                    let dash: [CGFloat] = [3, 2]
+                                    var dashedPath = Path(roundedRect: rect, cornerSize: cr)
+                                    ctx.stroke(dashedPath, with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), style: StrokeStyle(lineWidth: win.isFocused ? 1.2 : 0.5, dash: dash))
+                                } else {
+                                    ctx.stroke(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), lineWidth: win.isFocused ? 1.2 : 0.5)
+                                }
+
+                                if win.isFocused {
+                                    let scanSpeed = inMode ? 20 : 60
+                                    let scanY = by + bh * (Double(tape.ticks % scanSpeed) / Double(scanSpeed))
+                                    var scanLine = Path()
+                                    scanLine.move(to: CGPoint(x: bx + 1, y: scanY))
+                                    scanLine.addLine(to: CGPoint(x: bx + bw - 1, y: scanY))
+                                    ctx.stroke(scanLine, with: .color(color.opacity(0.5)), lineWidth: 0.5)
+                                }
+                            }
+
+                            // ── Action text ──
+                            if keys.pressedKey != nil {
+                                ctx.draw(
+                                    Text("▸ \(actionName)").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.7)),
+                                    at: CGPoint(x: w / 2, y: h - pad - 8),
+                                )
+                            }
+                        }
+
+                        // ── Workspace status bar ──
+                        let wsY = h - pad - 1.5
+                        let wsSpacing: CGFloat = 11
+                        let wsStart = w / 2 - wsSpacing * 4
+                        let modHeld = keys.altHeld
+                        for i in 1 ... 9 {
+                            let label = "\(i)"
+                            let isActive = workspace.activeWorkspace == label
+                            let isOccupied = workspace.occupiedWorkspaces.contains(label)
+                            let x = wsStart + wsSpacing * CGFloat(i - 1)
+
+                            if isActive {
+                                // Active: bright accent
+                                ctx.draw(
+                                    Text(label).font(.system(size: 7, weight: .black, design: .monospaced))
+                                        .foregroundColor(Color(red: 0.20, green: 0.80, blue: 0.90)),
+                                    at: CGPoint(x: x, y: wsY),
+                                )
+                            } else if modHeld {
+                                // Modifier held: orange — "you can move here"
+                                ctx.draw(
+                                    Text(label).font(.system(size: 7, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Color.green.opacity(0.7)),
+                                    at: CGPoint(x: x, y: wsY),
+                                )
+                            } else if isOccupied {
+                                // Occupied: dim white
+                                ctx.draw(
+                                    Text(label).font(.system(size: 7, weight: .medium, design: .monospaced))
+                                        .foregroundColor(.white.opacity(0.35)),
+                                    at: CGPoint(x: x, y: wsY),
+                                )
+                            } else {
+                                // Empty: barely visible
+                                ctx.draw(
+                                    Text(label).font(.system(size: 7, weight: .medium, design: .monospaced))
+                                        .foregroundColor(.white.opacity(0.10)),
+                                    at: CGPoint(x: x, y: wsY),
+                                )
+                            }
                         }
                     }
                 }
-            }
-            // ── Update badge overlay ──
-            if keys.helpPage == 0 && !onboarding.isActive && !onboarding.isBooting && !onboarding.isPoweredOff,
-               let version = updateChecker.availableVersion {
-                let yellow = Color(red: 1, green: 0.85, blue: 0.15)
-                let label = "UPDATE AVAILABLE  U"
-                VStack {
-                    Text(label)
-                        .font(.system(size: 6.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(yellow)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 1)
-                                .fill(LinearGradient(
-                                    colors: [Color(white: 0.22), Color(white: 0.05)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                ))
-                        )
-                    Spacer()
+                // ── Update badge overlay ──
+                if keys.helpPage == 0 && !onboarding.isActive && !onboarding.isBooting && !onboarding.isPoweredOff,
+                   let version = updateChecker.availableVersion
+                {
+                    let yellow = Color(red: 1, green: 0.85, blue: 0.15)
+                    let label = "UPDATE AVAILABLE  U"
+                    VStack {
+                        Text(label)
+                            .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(yellow)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(LinearGradient(
+                                        colors: [Color(white: 0.22), Color(white: 0.05)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing,
+                                    )),
+                            )
+                        Spacer()
+                    }
+                    .padding(.top, 4)
+                    .padding(.horizontal, 10)
+                    .onTapGesture {
+                        UpdateChecker.shared.openReleasePage()
+                    }
                 }
-                .padding(.top, 4)
-                .padding(.horizontal, 10)
-                .onTapGesture {
-                    UpdateChecker.shared.openReleasePage()
-                }
-            }
-
             } // end if helpPage == 0
 
             // Subtle glass highlight (only in normal mode)
@@ -1007,8 +1005,8 @@ private struct TEView: View {
                                 .init(color: Color.white.opacity(0.06), location: 0.0),
                                 .init(color: Color.clear, location: 0.35),
                             ],
-                            startPoint: .topLeading, endPoint: .center
-                        )
+                            startPoint: .topLeading, endPoint: .center,
+                        ),
                     )
             }
         }
@@ -1046,9 +1044,9 @@ private struct TEView: View {
                                         .init(color: Color.clear, location: 0.4),
                                         .init(color: Color.black.opacity(0.06), location: 0.8),
                                     ],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                    startPoint: .topLeading, endPoint: .bottomTrailing,
                                 ),
-                                lineWidth: 1
+                                lineWidth: 1,
                             )
                             .frame(width: domeSz, height: domeSz)
 
@@ -1064,7 +1062,7 @@ private struct TEView: View {
                             .foregroundColor(
                                 modifierLit && !pressed
                                     ? Color(red: 1.0, green: 0.42, blue: 0.0)
-                                    : (lit ? Color(red: 1.0, green: 0.42, blue: 0.0) : TE.icon)
+                                    : (lit ? Color(red: 1.0, green: 0.42, blue: 0.0) : TE.icon),
                             )
                         }
                     }
@@ -1094,7 +1092,7 @@ private struct TEView: View {
                     guard enabled else { return }
                     KeyState.shared.release(shortcut)
                     action?()
-                }
+                },
         )
         }
     }
@@ -1130,9 +1128,9 @@ private struct TEView: View {
                                     .init(color: Color.clear, location: 0.4),
                                     .init(color: Color.black.opacity(0.06), location: 0.8),
                                 ],
-                                startPoint: .topLeading, endPoint: .bottomTrailing
+                                startPoint: .topLeading, endPoint: .bottomTrailing,
                             ),
-                            lineWidth: 1
+                            lineWidth: 1,
                         )
                         .frame(width: domeSz, height: domeSz)
 
@@ -1148,7 +1146,7 @@ private struct TEView: View {
                         .foregroundColor(
                             modifierLit && !pressed
                                 ? Color(red: 1.0, green: 0.42, blue: 0.0)
-                                : (lit ? Color(red: 1.0, green: 0.42, blue: 0.0) : TE.icon)
+                                : (lit ? Color(red: 1.0, green: 0.42, blue: 0.0) : TE.icon),
                         )
                     }
                 }
@@ -1167,9 +1165,8 @@ private struct TEView: View {
                     guard enabled else { return }
                     KeyState.shared.release(shortcut)
                     action?()
-                }
+                },
         )
         }
     }
-
 }
