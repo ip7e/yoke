@@ -21,11 +21,4 @@ final class KeyState: ObservableObject {
             pressedKey = nil
         }
     }
-
-    func updateModifiers(_ flags: CGEventFlags) {
-        let alt = flags.contains(.maskAlternate)
-        let shift = flags.contains(.maskShift)
-        if alt != altHeld { altHeld = alt }
-        if shift != shiftHeld { shiftHeld = shift }
-    }
 }

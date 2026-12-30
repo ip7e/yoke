@@ -32,10 +32,6 @@ final class YokePanel {
         panel = p
     }
 
-    func toggle() {
-        if isVisible { hide() } else { show() }
-    }
-
     func show() {
         guard let panel, !isVisible else { return }
         yokeLog("panel: show")
@@ -86,6 +82,12 @@ final class YokePanel {
         TapeState.shared.stop()
         pollTimer?.invalidate()
         pollTimer = nil
+    }
+
+    func reenableBlockTapIfVisible() {
+        guard let blockTap, yokeIsPanelVisible() else { return }
+        CGEvent.tapEnable(tap: blockTap, enable: true)
+        yokeLog("block tap was disabled by macOS, re-enabled")
     }
 
     private func centerOnScreen() {

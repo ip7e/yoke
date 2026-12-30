@@ -6,7 +6,7 @@ Yoke is a visual layer on top of AeroSpace's window management engine. It has tw
 
 **AeroSpace (config-managed):** Handles mode switching and a few core bindings.
 - `cmd-esc` → enter yoke mode
-- `esc` / `enter` → exit yoke mode
+- `cmd-esc` / `esc` / `enter` → exit yoke mode
 - Config: gaps, normalization, floating defaults (hardcoded inline, no TOML file needed)
 
 **YokeKeys (self-managed):** Owns all gameplay bindings independently.
@@ -36,7 +36,7 @@ User presses WASD/Q/E/F/R/1-9/H
 User presses unregistered key
   → block tap swallows it → error flash on screen
 
-Esc/Enter pressed
+Cmd+Esc/Esc/Enter pressed
   → AeroSpace switches to main mode
   → afterAction: YokeKeys.deactivate() + YokePanel.hide()
 
@@ -64,8 +64,8 @@ Sources/AppBundle/yoke/
 Minimal — only these touch points:
 
 - `initYoke()` — called from YokeApp init
-- `yokeOnConfigReloaded()` — re-injects 3 config bindings after reload
-- `yokeAfterBinding(_:)` — runs afterActions for the 3 config bindings
+- `yokeOnConfigReloaded()` — re-injects 4 config bindings after reload
+- `yokeAfterBinding(mode:_:)` — runs afterActions for the 4 config bindings
 - `yokeRefreshUI()` — called from `runRefreshSessionBlocking` when panel visible
 - `yokeRunCommand()` — wraps `parseCommand` + `runLightSession` for safe execution
 - `focus` / `Workspace` / `MacWindow` — read-only access for minimap and border

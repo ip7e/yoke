@@ -70,7 +70,7 @@ Or download the latest `.app` from [Releases](https://github.com/ip7e/yoke/relea
 | `Alt+1-9` | Send window to workspace |
 | `U` | Open update page (when update available) |
 | `H` | Help pages |
-| `Esc / Enter` | Exit Yoke |
+| `Cmd+Esc / Esc / Enter` | Exit Yoke |
 
 ### Floating Window Snap (Alt+WASD)
 

@@ -36,8 +36,6 @@ final class OnboardingState: ObservableObject {
     /// Boot progress 0.0 → 1.0 over ~8 seconds. Skin derives all visuals from this.
     @Published var bootProgress: CGFloat = -1 // -1 = not booting
 
-    /// Cmd-esc training: how many times user has pressed it (step 3)
-    @Published var cmdEscCount: Int = 0
     /// Whether to show the progress dots (after typewriter finishes)
     @Published var showDots: Bool = false
 
@@ -78,6 +76,7 @@ final class OnboardingState: ObservableObject {
     func markComplete() {
         step = -1
         enabledFeatures = Set(YokeFeature.allCases)
+        removeOnboardingKeyMonitors()
         save()
         yokeLog("onboarding: marked complete")
     }
@@ -291,11 +290,7 @@ final class OnboardingState: ObservableObject {
         advanceTo(step: 5, enabling: [.dpad, .move, .merge], message: "", hint: "")
 
         // Enter real yoke mode — keys trapped, border shown, WASD works
-        yokeSwitchToMode("yoke") {
-            YokePanel.shared.hidePassive()
-            YokePanel.shared.show()
-            YokeKeys.shared.activate()
-        }
+        enterYokeMode()
 
         typewrite("WASD moves focus\nbetween windows. try it.\nSPACE to continue.")
     }
@@ -321,11 +316,7 @@ final class OnboardingState: ObservableObject {
 
         // Enter yoke mode if not already
         if !YokeKeys.shared.isActive {
-            yokeSwitchToMode("yoke") {
-                YokePanel.shared.hidePassive()
-                YokePanel.shared.show()
-                YokeKeys.shared.activate()
-            }
+            enterYokeMode()
         }
 
         typewrite("windows are tiled or\nfloating. F toggles.\ntry a few.")
@@ -347,13 +338,6 @@ final class OnboardingState: ObservableObject {
         showDots = false
         advanceTo(step: 8, enabling: [.workspaces, .sendTo], message: "", hint: "")
         typewrite("⌥ + WASD moves windows.\n⇧ + WASD merges.\nSPACE to continue.")
-    }
-
-    /// Step 9: workspaces
-    func startWorkspacesStep() {
-        showDots = false
-        advanceTo(step: 9, enabling: [.workspaces, .sendTo], message: "", hint: "")
-        typewrite("1-9 switches workspace.\n⌥+1-9 sends window.\nSPACE to continue.")
     }
 
     /// Step 10: help — reveal everything. First H press completes onboarding and opens help.
@@ -393,21 +377,7 @@ final class OnboardingState: ObservableObject {
     }
 
     // Key codes
-    private let kW: UInt16 = 13, kA: UInt16 = 0, kS: UInt16 = 1, kD: UInt16 = 2
     private let kQ: UInt16 = 12, kE: UInt16 = 14
-
-    /// Step 4: listen for WASD to animate joystick only
-    func listenForWasd() {
-        installKeyMonitor { [self] code in
-            guard step == 4 else { return }
-            let map: [UInt16: String] = [kW: "W", kA: "A", kS: "S", kD: "D"]
-            guard let label = map[code] else { return }
-            KeyState.shared.press(label)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                KeyState.shared.release(label)
-            }
-        }
-    }
 
     /// Step 5: listen for Q/E to animate buttons + resize window
     func listenForResize() {
@@ -434,21 +404,6 @@ final class OnboardingState: ObservableObject {
                 }
             }
         }
-    }
-
-    /// Step 7: listen for any key to close
-    func listenForAnyKey() {
-        installKeyMonitor { [self] _ in
-            guard step == 8 else { return }
-            finishOnboarding()
-        }
-    }
-
-    /// Finish onboarding — mark complete, stay in yoke mode
-    func finishOnboarding() {
-        removeKeyMonitors()
-        markComplete()
-        yokeRefreshUI()
     }
 
     /// Called when user presses cmd-esc during onboarding steps 4+
@@ -482,11 +437,7 @@ final class OnboardingState: ObservableObject {
         enabledFeatures = Set(YokeFeature.allCases)
         markComplete()
         // Enter yoke mode instead of hiding
-        yokeSwitchToMode("yoke") {
-            YokePanel.shared.hidePassive()
-            YokePanel.shared.show()
-            YokeKeys.shared.activate()
-        }
+        enterYokeMode()
     }
 
     /// Reset onboarding (for testing)

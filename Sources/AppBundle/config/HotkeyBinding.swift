@@ -42,7 +42,7 @@ extension HotKey {
                             _ = try await cmds.runCmdSeq(.defaultEnv, .emptyStdin)
                         }
                     }
-                    yokeAfterBinding(keyNotation)
+                    yokeAfterBinding(mode: activeMode, keyNotation)
                 }
             }
         })

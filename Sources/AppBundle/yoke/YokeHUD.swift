@@ -54,9 +54,7 @@ public func initYoke() {
 
 @MainActor
 func installOnboardingKeyMonitors() {
-    // Remove existing monitors if any
-    if let m = onboardingGlobalMonitor { NSEvent.removeMonitor(m) }
-    if let m = onboardingLocalMonitor { NSEvent.removeMonitor(m) }
+    removeOnboardingKeyMonitors()
 
     let pKeyCode: UInt16 = 35
     let spaceKeyCode: UInt16 = 49
@@ -71,6 +69,17 @@ func installOnboardingKeyMonitors() {
     onboardingLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { handleOnboardingKey($0); return $0 }
     yokeLog("onboarding key monitors installed")
 }
+
+@MainActor
+func removeOnboardingKeyMonitors() {
+    if let m = onboardingGlobalMonitor { NSEvent.removeMonitor(m) }
+    if let m = onboardingLocalMonitor { NSEvent.removeMonitor(m) }
+    onboardingGlobalMonitor = nil
+    onboardingLocalMonitor = nil
+}
+
+@MainActor
+var areOnboardingKeyMonitorsInstalled: Bool { onboardingGlobalMonitor != nil || onboardingLocalMonitor != nil }
 
 func yokeLog(_ msg: String) {
     let line = "[YOKE] \(msg)\n"
@@ -87,7 +96,6 @@ func yokeLog(_ msg: String) {
 
 // MARK: - Re-inject after config reload
 
-@MainActor private var yokeModifierMonitorsInstalled = false
 @MainActor private var yokeGlobalFlagsMonitor: Any?
 @MainActor private var yokeLocalFlagsMonitor: Any?
 
@@ -116,7 +124,6 @@ public func yokeOnConfigReloaded() {
         }
         return event
     }
-    yokeModifierMonitorsInstalled = true
 
     // Don't call activateMode here — reloadConfig() already calls it after us
     yokeLog("injected bindings, waiting for activateMode from reloadConfig")
@@ -137,6 +144,15 @@ func yokeSwitchToMode(_ mode: String, _ then: (@MainActor () -> Void)? = nil) {
     }
 }
 
+@MainActor
+func enterYokeMode() {
+    yokeSwitchToMode("yoke") {
+        YokePanel.shared.hidePassive()
+        YokePanel.shared.show()
+        YokeKeys.shared.activate()
+    }
+}
+
 // MARK: - Inject Yoke key bindings into AeroSpace's mode system
 
 @MainActor
@@ -145,21 +161,17 @@ func injectYokeBindingsIntoConfig() {
     addBinding(toMode: mainModeId, key: .escape, modifiers: .command, commands: nil) {
         let ob = OnboardingState.shared
         if ob.isComplete {
-            yokeSwitchToMode("yoke") {
-                YokePanel.shared.show()
-                YokeKeys.shared.activate()
-            }
+            enterYokeMode()
         } else if ob.step == 1 {
             ob.runBootSequence()
         } else if ob.isBooting {
             return
         } else if ob.step == 3 {
             ob.handleCmdEscToggle()
-        } else if ob.step == 10 {
-            // Help step — cmd-esc should just work normally if onboarding done
-            if ob.isComplete { /* fall through to normal */ }
-        } else if ob.step >= 4 {
+        } else if ob.step == 4 {
             ob.advanceOnboarding()
+        } else if ob.step >= 5 {
+            enterYokeMode()
         } else {
             if !YokePanel.shared.isVisible {
                 YokePanel.shared.showPassive()
@@ -167,18 +179,19 @@ func injectYokeBindingsIntoConfig() {
         }
     }
 
-    // esc/enter in yoke mode → exit yoke mode + hide panel + deactivate keys
-    func yokeExit(_ key: Key) {
-        addBinding(toMode: "yoke", key: key, modifiers: [], commands: nil) {
+    // cmd-esc/esc/enter in yoke mode → exit yoke mode + hide panel + deactivate keys
+    func yokeExit(_ key: Key, _ modifiers: NSEvent.ModifierFlags = []) {
+        addBinding(toMode: "yoke", key: key, modifiers: modifiers, commands: nil) {
             YokeKeys.shared.deactivate()
             YokePanel.shared.hide()
             yokeSwitchToMode("main")
         }
     }
     yokeExit(.escape)
+    yokeExit(.escape, .command)
     yokeExit(.return)
 
-    yokeLog("injected 3 config bindings (cmd-esc, esc, enter)")
+    yokeLog("injected 4 config bindings (cmd-esc in main; cmd-esc, esc, enter in yoke)")
 }
 
 // MARK: - Helper: add a binding to a mode
@@ -198,12 +211,16 @@ func addBinding(toMode mode: String, key: Key, modifiers: NSEvent.ModifierFlags,
     let keyNotation = (modifiers.isEmpty ? "" : modifiers.toString() + "-") + key.toString()
     let binding = HotkeyBinding(modifiers, key, cmds, descriptionWithKeyNotation: keyNotation)
 
-    yokeAfterActions[keyNotation] = afterAction
+    yokeAfterActions[YokeBindingId(mode: mode, keyNotation: keyNotation)] = afterAction
     config.modes[mode, default: .zero].bindings[binding.descriptionWithKeyCode] = binding
 }
 
-// Store after-action closures for the 3 config bindings (cmd-esc, esc, enter)
-@MainActor var yokeAfterActions: [String: @MainActor () -> Void] = [:]
+struct YokeBindingId: Hashable {
+    let mode: String
+    let keyNotation: String
+}
+
+@MainActor var yokeAfterActions: [YokeBindingId: @MainActor () -> Void] = [:]
 
 // MARK: - Registered key combos for the block tap (thread-safe)
 
@@ -212,6 +229,19 @@ struct YokeKeyCombo: Hashable {
     let shift: Bool
     let alt: Bool
     let cmd: Bool
+    let ctrl: Bool
+}
+
+extension YokeKeyCombo {
+    init(keyCode: UInt16, flags: CGEventFlags) {
+        self.init(
+            keyCode: keyCode,
+            shift: flags.contains(.maskShift),
+            alt: flags.contains(.maskAlternate),
+            cmd: flags.contains(.maskCommand),
+            ctrl: flags.contains(.maskControl),
+        )
+    }
 }
 
 nonisolated let yokeStateQueue = DispatchQueue(label: "yoke.state")
@@ -236,19 +266,19 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
         options: .defaultTap,
         eventsOfInterest: eventMask,
         callback: { _, type, event, _ -> Unmanaged<CGEvent>? in
+            // macOS turns a slow tap off and tells us only through this event
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                DispatchQueue.main.async { YokePanel.shared.reenableBlockTapIfVisible() }
+                return Unmanaged.passUnretained(event)
+            }
+
             // Only block when yoke is visible (check without MainActor)
             guard yokeIsPanelVisible() else {
                 return Unmanaged.passUnretained(event)
             }
 
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            let flags = event.flags
-            let combo = YokeKeyCombo(
-                keyCode: keyCode,
-                shift: flags.contains(.maskShift),
-                alt: flags.contains(.maskAlternate),
-                cmd: flags.contains(.maskCommand),
-            )
+            let combo = YokeKeyCombo(keyCode: keyCode, flags: event.flags)
 
             // If this key is registered, let it through (HotKey already handled it)
             if yokeCheckRegisteredKey(combo) {
@@ -310,6 +340,29 @@ func yokeRefreshUI() {
     OnboardingState.shared.updateWindowCount(WorkspaceMap.shared.windows.count)
 }
 
+// MARK: - Actions shared by hotkeys and HUD buttons
+
+@MainActor
+func yokeResizeFocusedWindow(by amount: CGFloat) {
+    if let window = focus.windowOrNil {
+        if window.isFloating {
+            resizeFloatingWindow(by: amount)
+        } else {
+            let sign = amount > 0 ? "+" : ""
+            yokeRunCommand("resize smart \(sign)\(Int(amount))")
+        }
+    }
+    yokeRefreshUI()
+}
+
+@MainActor
+func yokeToggleFloating() {
+    yokeRunCommand("layout floating tiling") {
+        centerFocusedWindow() // No-op unless the window has just become floating
+    }
+    OnboardingState.shared.recordFloatPress()
+}
+
 // MARK: - Floating window helpers
 
 @MainActor
@@ -347,29 +400,23 @@ func resizeFloatingWindow(by amount: CGFloat) {
 @MainActor
 func centerFocusedWindow() {
     guard let window = focus.windowOrNil, window.isFloating,
-          let macWin = window as? MacWindow,
-          let screen = NSScreen.main else { return }
+          let macWin = window as? MacWindow else { return }
 
-    let screenFrame = screen.visibleFrame
+    let screen = focus.workspace.workspaceMonitor.visibleRect
     let margin: CGFloat = 80
-
-    let w = screenFrame.width - margin * 2
-    let h = screenFrame.height - margin * 2
-    let x = screenFrame.origin.x + margin
-    // AX uses top-left origin
-    let screenHeight = screen.frame.height
-    let y = screenHeight - screenFrame.origin.y - screenFrame.height + margin
-
-    macWin.setAxFrame(CGPoint(x: x, y: y), CGSize(width: w, height: h))
+    macWin.setAxFrame(
+        CGPoint(x: screen.topLeftX + margin, y: screen.topLeftY + margin),
+        CGSize(width: screen.width - margin * 2, height: screen.height - margin * 2),
+    )
 }
 
 // MARK: - Hook into AeroSpace's hotkey system to run after-actions
 // This is called after each binding fires via the mode system
 
 @MainActor
-public func yokeAfterBinding(_ binding: String) {
-    yokeLog("afterBinding: \(binding)")
-    if let action = yokeAfterActions[binding] {
+public func yokeAfterBinding(mode: String, _ binding: String) {
+    yokeLog("afterBinding: \(mode) \(binding)")
+    if let action = yokeAfterActions[YokeBindingId(mode: mode, keyNotation: binding)] {
         action()
     }
 }

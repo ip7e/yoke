@@ -49,14 +49,7 @@ final class YokeKeys {
         bindResize(.e, .shift, amount: 60, label: "⇧E")
 
         // Float toggle — F
-        bindCustom(.f, label: "F") {
-            yokeRunCommand("layout floating tiling")
-            if let window = focus.windowOrNil, window.isFloating {
-                centerFocusedWindow()
-            }
-            yokeRefreshUI()
-            OnboardingState.shared.recordFloatPress()
-        }
+        bindCustom(.f, label: "F") { yokeToggleFloating() }
 
         // Center — C (floating only, cycles full → compact)
         bindCustom(.c, label: "C") {
@@ -151,6 +144,7 @@ final class YokeKeys {
             shift: mods.contains(.shift),
             alt: mods.contains(.option),
             cmd: mods.contains(.command),
+            ctrl: mods.contains(.control),
         ))
     }
 
@@ -180,15 +174,7 @@ final class YokeKeys {
         hk.keyDownHandler = {
             if KeyState.shared.helpPage > 0 { KeyState.shared.helpPage = 0 }
             KeyState.shared.press(label)
-            if let window = focus.windowOrNil {
-                if window.isFloating {
-                    resizeFloatingWindow(by: amount)
-                } else {
-                    let dir = amount > 0 ? "+" : ""
-                    yokeRunCommand("resize smart \(dir)\(Int(amount))")
-                }
-            }
-            yokeRefreshUI()
+            yokeResizeFocusedWindow(by: amount)
         }
         hk.keyUpHandler = {
             KeyState.shared.release(label)
@@ -223,13 +209,14 @@ final class YokeKeys {
 // MARK: - Safe command execution wrapper
 
 @MainActor
-func yokeRunCommand(_ cmd: String) {
+func yokeRunCommand(_ cmd: String, then: (@MainActor () -> Void)? = nil) {
     if case .cmd(let c) = parseCommand(cmd) {
         Task {
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try? await runLightSession(.hotkeyBinding, token) {
                 _ = try await c.run(.defaultEnv, CmdIo(stdin: .emptyStdin))
             }
+            then?()
             yokeRefreshUI()
         }
     }

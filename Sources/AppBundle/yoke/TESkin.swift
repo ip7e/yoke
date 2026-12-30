@@ -67,7 +67,6 @@ private let u3 = unit * 3 + gap * 2 // 126
 @MainActor
 final class TapeState: ObservableObject {
     static let shared = TapeState()
-    @Published var angle: Double = 0
     @Published var ticks: Int = 0
     var timer: Timer?
 
@@ -173,19 +172,16 @@ private struct TEView: View {
 
                 VStack(spacing: gap) {
                     btnSquare("+", shortcut: "E", label: "E", modifierLit: keys.shiftHeld, enabled: onboarding.isEnabled(.resize)) {
-                        yokeRunCommand("resize smart +150")
-                        yokeRefreshUI()
+                        yokeResizeFocusedWindow(by: 150)
                     }
                     btnSquare("−", shortcut: "Q", label: "Q", modifierLit: keys.shiftHeld, enabled: onboarding.isEnabled(.resize)) {
-                        yokeRunCommand("resize smart -150")
-                        yokeRefreshUI()
+                        yokeResizeFocusedWindow(by: -150)
                     }
                 }
                 .frame(width: u1)
 
                 btnPanel("⬡", shortcut: "F", label: "FLOAT", enabled: onboarding.isEnabled(.float)) {
-                    yokeRunCommand("layout floating tiling")
-                    yokeRefreshUI()
+                    yokeToggleFloating()
                 }
                 btnPanel("⧉", shortcut: "R", label: "LYOUT", modifierLit: keys.shiftHeld, enabled: onboarding.isEnabled(.layout)) {
                     yokeRunCommand("layout tiles accordion")
@@ -250,27 +246,6 @@ private struct TEView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 6)
-    }
-
-    /// OP-1 style: KEY  LABEL  hint
-    func helpOp1(_ key: String, _ label: String, _ hint: String) -> some View {
-        HStack(spacing: 0) {
-            Text(key)
-                .font(.system(size: 8, weight: .black, design: .monospaced))
-                .foregroundColor(.white.opacity(0.7))
-                .frame(width: 32, alignment: .trailing)
-            Text(" ")
-                .frame(width: 4)
-            Text(label)
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(red: 1, green: 0.42, blue: 0).opacity(0.9))
-                .frame(width: 40, alignment: .leading)
-            Text(hint)
-                .font(.system(size: 6, weight: .medium, design: .monospaced))
-                .foregroundColor(.white.opacity(0.25))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 4)
     }
 
     // MARK: - Panel base (Figma: #F6F3F2, rounded 5, inset shadows)
@@ -752,12 +727,12 @@ private struct TEView: View {
                             }
                         } else {
                             // Credits page — scrolls up after 2 seconds
+                            // swiftlint:disable:next redundant_discardable_let
                             let _ = { if keys.creditsStartTick < 0 { keys.creditsStartTick = tape.ticks } }()
                             let elapsed = tape.ticks - keys.creditsStartTick
                             let creditScroll = max(0, CGFloat(elapsed) / 10 - 2) * 8
                             let orange = Color(red: 1, green: 0.42, blue: 0)
-                            GeometryReader { geo in
-                                let h = geo.size.height
+                            GeometryReader { _ in
                                 VStack(spacing: 6) {
                                     Text("YOKE")
                                         .font(.system(size: 12, weight: .black, design: .monospaced))
@@ -799,6 +774,7 @@ private struct TEView: View {
                             if creditScroll > 160 {
                                 let heartTicks = elapsed - keys.creditsStartTick - Int(160 / 8 * 10)
                                 if heartTicks > 50 { // ~5 seconds at 10fps
+                                    // swiftlint:disable:next redundant_discardable_let
                                     let _ = DispatchQueue.main.async { KeyState.shared.helpPage = 0; KeyState.shared.creditsStartTick = -1 }
                                 } else {
                                     let t = tape.ticks
@@ -882,7 +858,7 @@ private struct TEView: View {
 
                             // ── Window blocks (inset for gaps) ──
                             let inset: CGFloat = 1.5
-                            for (i, win) in workspace.windows.enumerated() {
+                            for win in workspace.windows {
                                 let bx = offX + win.frame.origin.x * scale + inset
                                 let by = offY + win.frame.origin.y * scale + inset
                                 let bw = max(win.frame.width * scale - inset * 2, 3)
@@ -899,7 +875,7 @@ private struct TEView: View {
                                 ctx.fill(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.30 : (inMode ? 0.06 : 0.12))))
                                 if win.isFloating {
                                     let dash: [CGFloat] = [3, 2]
-                                    var dashedPath = Path(roundedRect: rect, cornerSize: cr)
+                                    let dashedPath = Path(roundedRect: rect, cornerSize: cr)
                                     ctx.stroke(dashedPath, with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), style: StrokeStyle(lineWidth: win.isFocused ? 1.2 : 0.5, dash: dash))
                                 } else {
                                     ctx.stroke(Path(roundedRect: rect, cornerSize: cr), with: .color(color.opacity(win.isFocused ? 0.9 : (inMode ? 0.15 : 0.35))), lineWidth: win.isFocused ? 1.2 : 0.5)
@@ -969,7 +945,7 @@ private struct TEView: View {
                 }
                 // ── Update badge overlay ──
                 if keys.helpPage == 0 && !onboarding.isActive && !onboarding.isBooting && !onboarding.isPoweredOff,
-                   let version = updateChecker.availableVersion
+                   updateChecker.availableVersion != nil
                 {
                     let yellow = Color(red: 1, green: 0.85, blue: 0.15)
                     let label = "UPDATE AVAILABLE  U"
