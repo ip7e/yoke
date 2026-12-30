@@ -338,7 +338,7 @@ func yokeRefreshUI() {
     WorkspaceMap.shared.refreshAll()
     // No border during early onboarding steps
     if OnboardingState.shared.isComplete || OnboardingState.shared.step >= 5 {
-        showFocusBorder()
+        FocusBorder.shared.show(globalFocus.windowOrNil?.nativeWindowId)
     }
     KeyState.shared.focusedIsFloating = globalFocus.windowOrNil?.isFloating ?? false
     OnboardingState.shared.updateWindowCount(WorkspaceMap.shared.windows.count)
@@ -423,98 +423,4 @@ public func yokeAfterBinding(mode: String, _ binding: String) {
     if let action = yokeAfterActions[YokeBindingId(mode: mode, keyNotation: binding)] {
         action()
     }
-}
-
-// MARK: - Focus border
-
-@MainActor var borderWindow: NSWindow?
-
-@MainActor
-func focusedWindowFrame() -> NSRect? {
-    guard let window = globalFocus.windowOrNil else { return nil }
-    guard let mainScreen = NSScreen.screens.first else { return nil }
-    let screenHeight = mainScreen.frame.height
-
-    // Tiled windows: use layout rect (instant, no API call)
-    if let rect = window.lastAppliedLayoutPhysicalRect {
-        let flippedY = screenHeight - CGFloat(rect.topLeftY) - CGFloat(rect.height)
-        return NSRect(
-            x: CGFloat(rect.topLeftX),
-            y: flippedY,
-            width: CGFloat(rect.width),
-            height: CGFloat(rect.height),
-        )
-    }
-
-    // Floating windows: get from CGWindowList by window ID (fast, sync)
-    guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
-    for w in windowList {
-        guard let wid = w[kCGWindowNumber as String] as? UInt32,
-              wid == window.nativeWindowId,
-              let bounds = w[kCGWindowBounds as String] as? [String: CGFloat],
-              let x = bounds["X"], let y = bounds["Y"],
-              let width = bounds["Width"], let height = bounds["Height"]
-        else { continue }
-        let flippedY = screenHeight - y - height
-        return NSRect(x: x, y: flippedY, width: width, height: height)
-    }
-
-    return nil
-}
-
-final class BorderView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let cfg = activeSkin.borderConfig
-        let inset: CGFloat = 10
-        let rect = bounds.insetBy(dx: inset, dy: inset)
-        let path = unsafe CGPath(roundedRect: rect, cornerWidth: cfg.cornerRadius, cornerHeight: cfg.cornerRadius, transform: nil)
-
-        ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: cfg.glowRadius,
-                      color: CGColor(red: cfg.glowColor.r, green: cfg.glowColor.g, blue: cfg.glowColor.b, alpha: cfg.glowColor.a))
-        ctx.setStrokeColor(CGColor(red: cfg.color.r, green: cfg.color.g, blue: cfg.color.b, alpha: cfg.color.a))
-        ctx.setLineWidth(cfg.strokeWidth)
-        ctx.addPath(path)
-        ctx.strokePath()
-        ctx.restoreGState()
-    }
-}
-
-@MainActor
-func showFocusBorder() {
-    guard let frame = focusedWindowFrame() else {
-        removeFocusBorder()
-        return
-    }
-
-    let inset = activeSkin.borderConfig.padding
-    let borderFrame = frame.insetBy(dx: inset, dy: inset)
-
-    if let win = borderWindow {
-        win.setFrame(borderFrame, display: true)
-    } else {
-        let win = NSWindow(
-            contentRect: borderFrame,
-            styleMask: .borderless,
-            backing: .buffered,
-            defer: false,
-        )
-        win.isOpaque = false
-        win.backgroundColor = .clear
-        win.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 2)
-        win.ignoresMouseEvents = true
-        win.hasShadow = false
-        win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        win.contentView = BorderView(frame: win.contentView!.bounds)
-        win.contentView?.autoresizingMask = [.width, .height]
-        win.orderFrontRegardless()
-        borderWindow = win
-    }
-}
-
-@MainActor
-func removeFocusBorder() {
-    borderWindow?.orderOut(nil)
-    borderWindow = nil
 }
