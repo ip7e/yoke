@@ -53,6 +53,7 @@ func runHeavyCompleteRefreshSession(
             if YokePanel.shared.isVisible {
                 yokeRefreshUI()
             }
+            YokeLayoutKeeper.shared.onRefresh()
         }
     }
     switch res {

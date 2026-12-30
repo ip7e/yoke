@@ -38,6 +38,17 @@ final class TestWindow: Window, CustomStringConvertible {
         _rect
     }
 
+    override var isHiddenInCorner: Bool { false }
+
+    override func setAxFrame(_ topLeft: Point?, _ size: CGSize?) {
+        _rect = Rect(
+            topLeftX: topLeft?.x ?? _rect?.topLeftX ?? 0,
+            topLeftY: topLeft?.y ?? _rect?.topLeftY ?? 0,
+            width: size?.width ?? _rect?.width ?? 0,
+            height: size?.height ?? _rect?.height ?? 0,
+        )
+    }
+
     @MainActor override func getAxSize(_ cm: CancellationMode) async throws -> CGSize? {
         _rect.map { CGSize(width: $0.width, height: $0.height) }
     }

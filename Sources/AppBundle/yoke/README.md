@@ -52,6 +52,7 @@ Sources/AppBundle/yoke/
 ├── Skin.swift           YokeSkin protocol + BorderConfig
 ├── KeyState.swift       pressed keys, modifiers, help page state
 ├── WorkspaceMap.swift   live window positions via CGWindowList
+├── YokeLayout.swift     saves the window layout, restores it at startup
 ├── YokeKeys.swift       independent HotKey manager (38 bindings)
 ├── YokePanel.swift      NSPanel wrapper: show/hide, passive mode
 ├── YokeHUD.swift        init, config bindings (3 only), block tap, border
@@ -67,6 +68,7 @@ Minimal — only these touch points:
 - `yokeOnConfigReloaded()` — re-injects 4 config bindings after reload
 - `yokeAfterBinding(mode:_:)` — runs afterActions for the 4 config bindings
 - `yokeRefreshUI()` — called from `runRefreshSessionBlocking` when panel visible
+- `YokeLayoutKeeper` — called from `initAppBundle`, `runHeavyCompleteRefreshSession` and `beforeTermination`
 - `yokeRunCommand()` — wraps `parseCommand` + `runLightSession` for safe execution
 - `focus` / `Workspace` / `MacWindow` — read-only access for minimap and border
 
@@ -75,6 +77,14 @@ Minimal — only these touch points:
 Steps: boot sequence → cmd-esc toggle → open 3 windows → WASD → resize → float → modifiers → help (H press graduates)
 
 State persisted to `~/.config/yoke/onboarding.json`. Shift+P skips. "Restart Onboarding" available in menu bar.
+
+## Layout Restore
+
+AeroSpace's `PersistedWorld` restores workspaces and tiling after a clean quit. `YokeLayoutKeeper` builds on it:
+
+- Saves to `~/.config/yoke/layout.json` within about a second of a change, so a force quit or crash loses little. The file holds window titles, readable only by the user.
+- Restores the position and size of floating windows.
+- After a logout or reboot, window ids are new. Windows are matched by app and exact title, then by app and creation order. Yoke keeps placing windows as apps reopen them, for up to 5 minutes or until the user changes the layout. It doesn't reopen apps.
 
 ## Thread Safety
 
@@ -85,7 +95,6 @@ State persisted to `~/.config/yoke/onboarding.json`. Shift+P skips. "Restart Onb
 
 ## TODO
 
-- [ ] Persist layout across restarts (save/restore window frames, workspaces, floating state — raw AX frames, no aerospace commands)
 - [ ] Dark mode skin / auto-detect system appearance
 - [ ] Configurable keybindings
 - [ ] Window title labels in minimap

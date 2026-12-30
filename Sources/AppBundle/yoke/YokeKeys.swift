@@ -213,6 +213,9 @@ func yokeRunCommand(_ cmd: String, then: (@MainActor () -> Void)? = nil) {
     if let c = parseYokeCommand(cmd) {
         Task.startUnstructured {
             guard let token: RunSessionGuard = .isServerEnabled else { return }
+            if case .cmd(let command) = c, command.shouldResetClosedWindowsCache {
+                YokeLayoutKeeper.shared.onUserChangedLayout()
+            }
             try? await runLightSession(.hotkeyBinding, token) {
                 _ = await c.run(.defaultEnv, .emptyStdin)
             }

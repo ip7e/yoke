@@ -2,7 +2,7 @@ import AppKit
 import Common
 import Security
 
-private let persistedWorldUrl = URL(filePath: "/tmp/\(aeroSpaceAppId)-\(unixUserName).world.json")
+let persistedWorldUrl = URL(filePath: "/tmp/\(aeroSpaceAppId)-\(unixUserName).world.json")
 
 struct PersistedWorld: AeroAny, Codable, Sendable {
     static let currentVersion = 1
@@ -20,7 +20,7 @@ struct PersistedWorld: AeroAny, Codable, Sendable {
     }
 }
 
-private func currentLoginSessionId() -> SecuritySessionId? {
+func currentLoginSessionId() -> SecuritySessionId? {
     var sessionId = SecuritySessionId()
     var attrs = SessionAttributeBits()
     return unsafe SessionGetInfo(callerSecuritySession, &sessionId, &attrs) == errSecSuccess ? sessionId : nil

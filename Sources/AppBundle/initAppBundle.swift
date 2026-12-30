@@ -20,7 +20,7 @@ import Foundation
         _ = await reloadConfig_nonCancellable()
         unsafe _experimentalNativeTabs = config.experimentalNativeTabs
 
-        let persistedWorld = loadPersistedWorld()
+        let persistedWorld = YokeLayoutKeeper.shared.load()
         startUnixSocketServer()
         GlobalObserver.initObserver()
         Workspace.garbageCollectUnusedWorkspaces() // init workspaces
@@ -37,7 +37,9 @@ import Foundation
             layoutWorkspaces: false,
         )
         try await runLightSession(.startup, .forceRun) {
-            if let persistedWorld {
+            if try await YokeLayoutKeeper.shared.restoreAtStartup() {
+                // Restored
+            } else if let persistedWorld {
                 try await persistedWorld.restore()
             } else {
                 smartLayoutAtStartup()
