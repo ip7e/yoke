@@ -127,8 +127,8 @@ final class OnboardingState: ObservableObject {
         let startTime = CACurrentMediaTime()
         bootProgress = 0
 
-        bootTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in
-            DispatchQueue.main.async { [weak self] in
+        bootTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async {
                 guard let self else { return }
                 let elapsed = CGFloat(CACurrentMediaTime() - startTime)
                 let p = min(elapsed / duration, 1.0)
@@ -392,14 +392,14 @@ final class OnboardingState: ObservableObject {
             KeyState.shared.press(label)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { KeyState.shared.release(label) }
 
-            if let window = focus.windowOrNil {
+            if let window = globalFocus.windowOrNil {
                 if window.isFloating {
                     resizeFloatingWindow(by: amount)
                 } else {
                     let dir = amount > 0 ? "+" : ""
-                    if case .cmd(let cmd) = parseCommand("resize smart \(dir)\(Int(amount))") {
+                    if let cmd = parseYokeCommand("resize smart \(dir)\(Int(amount))") {
                         let env = CmdEnv(windowId: window.windowId, workspaceName: nil)
-                        Task { _ = try? await cmd.run(env, CmdIo(stdin: .emptyStdin)) }
+                        Task.startUnstructured { await cmd.run(env, .emptyStdin) }
                     }
                 }
             }

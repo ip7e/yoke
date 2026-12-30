@@ -1,44 +1,57 @@
+import BasicContainers
 import Common
 import Foundation
 
 actor AwaitableOneTimeBroadcastLatch {
     private var done = false
-    private var awaiters: [UniqueToken: Nullable<CheckedContinuation<(), any Error>>] = [:]
+    private var awaiters = UniqueDictionary<UniqueToken, Awaiter>()
 
-    func await() async throws {
-        try checkCancellation()
+    func await(_ cm: CancellationMode) async throws {
+        try checkCancellation(cm)
         if done { return }
 
         let id = UniqueToken()
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(), any Error>) in
-                if let awaiter = awaiters.removeValue(forKey: id) {
-                    check(awaiter.isNull)
-                    cont.resume(throwing: CancellationError())
-                } else if done {
-                    cont.resume()
-                } else {
-                    awaiters[id] = .just(cont)
+            try await withStrictContinuation(of: Void.self, throwing: (any Error).self) { cont in
+                switch awaiters.removeValue(forKey: id) {
+                    case .cancelled: cont.resume(throwing: CancellationError())
+                    case .waiting: die()
+                    case nil where done: cont.resume()
+                    case nil: check(awaiters.insertValue(.waiting(cont), forKey: id) == nil)
                 }
             }
         } onCancel: {
-            Task { await cancel(id: id) }
+            if cm == .cancellable {
+                Task.startUnstructured { await self.cancel(id: id) }
+            }
         }
     }
 
     private func cancel(id: UniqueToken) {
-        if let awaiter = awaiters.removeValue(forKey: id) {
-            awaiter.valueOrNil.orDie().resume(throwing: CancellationError())
-        } else if !done {
-            awaiters[id] = .null // Indicate to 'await' that the client should be cancelled right away when it suspends
+        switch awaiters.removeValue(forKey: id) {
+            case .waiting(let cont): cont.resume(throwing: CancellationError())
+            case .cancelled: die()
+            case nil where !done:
+                // Indicate to 'await' that the client should be cancelled right away when it suspends
+                awaiters.insertValue(.cancelled, forKey: id)
+            case nil: break
         }
     }
 
     func signalToAll() {
         done = true
-        for (_, awaiter) in awaiters {
-            awaiter.valueOrNil?.resume()
+        let keys: [UniqueToken] = awaiters.copiedOutKeys
+        for id in keys {
+            switch awaiters.removeValue(forKey: id) {
+                case .waiting(let cont): cont.resume()
+                case .cancelled: break
+                case nil: break
+            }
         }
-        awaiters = [:]
     }
+}
+
+private enum Awaiter: ~Copyable {
+    case waiting(StrictContinuation<(), any Error>)
+    case cancelled
 }

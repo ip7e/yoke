@@ -5,35 +5,42 @@ import Common
 private var activeRefreshTask: Task<(), any Error>? = nil
 
 @MainActor
-func scheduleRefreshSession(
+func scheduleCancellableCompleteRefreshSession(
     _ event: RefreshSessionEvent,
     optimisticallyPreLayoutWorkspaces: Bool = false,
 ) {
     activeRefreshTask?.cancel()
-    activeRefreshTask = Task { @MainActor in
-        try checkCancellation()
-        try await runRefreshSessionBlocking(event, optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces)
+    let prev = activeRefreshTask
+    activeRefreshTask = Task.startUnstructured { @MainActor in
+        _ = await prev?.result
+        try checkCancellation(.cancellable)
+        await runHeavyCompleteRefreshSession(
+            event,
+            assumeCancellable: true,
+            optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces,
+        )
     }
 }
 
 @MainActor
-func runRefreshSessionBlocking(
+func runHeavyCompleteRefreshSession(
     _ event: RefreshSessionEvent,
+    assumeCancellable: Bool,
     layoutWorkspaces shouldLayoutWorkspaces: Bool = true,
     optimisticallyPreLayoutWorkspaces: Bool = false,
-) async throws {
-    let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
+) async {
+    let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \((axTaskLocalAppThreadToken?.idForDebug).prettyDescription)")
     defer { signposter.endInterval(#function, state) }
     if !TrayMenuModel.shared.isEnabled { return }
-    try await $refreshSessionEvent.withValue(event) {
-        try await $_isStartup.withValue(event.isStartup) {
-            let nativeFocused = try await getNativeFocusedWindow()
-            if let nativeFocused { try await debugWindowsIfRecording(nativeFocused) }
+    let res = await Res {
+        try await $refreshSessionEvent.withValue(event) {
+            let nativeFocused = try await getNativeFocusedWindow(.cancellable)
+            if let nativeFocused { try await debugWindowsIfRecording(nativeFocused, .cancellable) }
             updateFocusCache(nativeFocused)
 
             if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
 
-            refreshModel()
+            await refreshModel_nonCancellable()
             try await refresh()
             gcMonitors()
 
@@ -48,6 +55,11 @@ func runRefreshSessionBlocking(
             }
         }
     }
+    switch res {
+        case .success(()): break
+        case .failure(let err as CancellationError): check(assumeCancellable, "Non cancellable refresh session was canceled: \(err) (\(type(of: err)))")
+        case .failure(let err): die("Illegal error: \(err)")
+    }
 }
 
 @MainActor
@@ -56,76 +68,76 @@ func runLightSession<T>(
     _: RunSessionGuard,
     body: @MainActor () async throws -> T,
 ) async throws -> T {
-    let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
+    let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \((axTaskLocalAppThreadToken?.idForDebug).prettyDescription)")
     defer { signposter.endInterval(#function, state) }
     activeRefreshTask?.cancel() // Give priority to runSession
-    activeRefreshTask = nil
     return try await $refreshSessionEvent.withValue(event) {
-        try await $_isStartup.withValue(event.isStartup) {
-            let nativeFocused = try await getNativeFocusedWindow()
-            if let nativeFocused { try await debugWindowsIfRecording(nativeFocused) }
-            updateFocusCache(nativeFocused)
-            let focusBefore = focus.windowOrNil
+        let nativeFocused = try await getNativeFocusedWindow(.cancellable)
+        if let nativeFocused { try await debugWindowsIfRecording(nativeFocused, .cancellable) }
+        updateFocusCache(nativeFocused)
+        let focusBefore = globalFocus.windowOrNil
 
-            refreshModel()
-            let result = try await body()
-            refreshModel()
+        await refreshModel_nonCancellable()
+        let result = try await body()
+        await refreshModel_nonCancellable()
 
-            let focusAfter = focus.windowOrNil
+        let focusAfter = globalFocus.windowOrNil
 
-            updateTrayText()
-            SecureInputPanel.shared.refresh()
-            try await layoutWorkspaces()
-            if focusBefore != focusAfter {
-                focusAfter?.nativeFocus() // syncFocusToMacOs
-            }
-            scheduleRefreshSession(event)
-            return result
+        updateTrayText()
+        SecureInputPanel.shared.refresh()
+        if !event.isFocusFollowsMouse { try await layoutWorkspaces() }
+        if focusBefore != focusAfter {
+            focusAfter?.nativeFocus() // syncFocusToMacOs
         }
+        if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event) }
+        return result
     }
 }
 
-struct RunSessionGuard: Sendable {
+enum RunSessionGuard: Sendable {
+    case forceRun
+
     @MainActor
-    static var isServerEnabled: RunSessionGuard? { TrayMenuModel.shared.isEnabled ? forceRun : nil }
+    static var isServerEnabled: Self? { TrayMenuModel.shared.isEnabled ? forceRun : nil }
     @MainActor
-    static func isServerEnabled(orIsEnableCommand command: (any Command)?) -> RunSessionGuard? {
-        command is EnableCommand ? .forceRun : .isServerEnabled
+    static func isServerEnabled(orIsAllowedWhenDisabled command: (any Command)?) -> Self? {
+        command is EnableCommand || command is QuitServerCommand ? .forceRun : .isServerEnabled
     }
     @MainActor
-    static func checkServerIsEnabledOrDie(
-        file: StaticString = #fileID,
-        line: Int = #line,
-        column: Int = #column,
-        function: String = #function,
-    ) -> RunSessionGuard {
-        .isServerEnabled ?? dieT("server is disabled", file: file, line: line, column: column, function: function)
+    static func checkServerIsEnabledOrDie(fileId: MyFileId = #myFileId) -> Self {
+        .isServerEnabled ?? dieT("server is disabled", fileId: fileId)
     }
-    static let forceRun = RunSessionGuard()
-    private init() {}
 }
 
 @MainActor
-func refreshModel() {
-    Workspace.garbageCollectUnusedWorkspaces()
-    checkOnFocusChangedCallbacks()
-    normalizeContainers()
+func refreshModel_nonCancellable() async {
+    if refreshSessionEvent?.isFocusFollowsMouse == true {
+        await checkOnFocusChangedCallbacks_nonCancellable()
+    } else {
+        Workspace.garbageCollectUnusedWorkspaces()
+        Workspace.forceAssignWorkspaces()
+        await checkOnFocusChangedCallbacks_nonCancellable()
+        normalizeContainers()
+    }
 }
 
 @MainActor
 private func refresh() async throws {
     // Garbage collect terminated apps and windows before working with all windows
-    let mapping = try await MacApp.refreshAllAndGetAliveWindowIds(frontmostAppBundleId: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-    let aliveWindowIds = mapping.values.flatMap { $0 }.toSet()
+    let mapping: [MacApp: ResOrTimeout<[OpaqueWindowId: WindowLifeStatus]>] = try await MacApp
+        .refreshAllAndGetAliveWindowIds(frontmostAppBundleId: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+    let aliveWindowIds = mapping.values.compactMap(\.valueOrNilIfTimeout).flatMap(\.keys).toSet()
+    let timedOutApps = mapping.filter { $0.value == .timeout }.keys.toSet()
 
     for window in MacWindow.allWindows {
-        if !aliveWindowIds.contains(window.windowId) {
+        if !aliveWindowIds.contains(window.windowId) && !timedOutApps.contains(window.macApp) {
+            window.lifeStatus = .dead
             window.garbageCollect(skipClosedWindowsCache: false)
         }
     }
-    for (app, windowIds) in mapping {
-        for windowId in windowIds {
-            try await MacWindow.getOrRegister(windowId: windowId, macApp: app)
+    for (app, windows) in mapping {
+        for (windowId, lifeStatus) in windows.valueOrNilIfTimeout ?? [:] {
+            try await MacWindow.getOrRegister(windowId: windowId, macApp: app)?.lifeStatus = lifeStatus
         }
     }
 
@@ -135,9 +147,9 @@ private func refresh() async throws {
 
 func refreshObs(_: AXObserver, _: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
     let notif = notif as String
-    Task { @MainActor in
+    Task.startUnstructured { @MainActor in
         if !TrayMenuModel.shared.isEnabled { return }
-        scheduleRefreshSession(.ax(notif))
+        scheduleCancellableCompleteRefreshSession(.ax(notif))
     }
 }
 
@@ -154,22 +166,22 @@ private func layoutWorkspaces() async throws {
         }
         return
     }
-    let monitors = monitors
-    var monitorToOptimalHideCorner: [CGPoint: OptimalHideCorner] = [:]
+    let monitors = globalUnsortedMonitorInfos
+    var monitorToOptimalHideCorner: [Point: OptimalHideCorner] = [:]
     for monitor in monitors {
         let xOff = monitor.width * 0.1
         let yOff = monitor.height * 0.1
         // brc = bottomRightCorner
-        let brc1 = monitor.rect.bottomRightCorner + CGPoint(x: 2, y: -yOff)
-        let brc2 = monitor.rect.bottomRightCorner + CGPoint(x: -xOff, y: 2)
-        let brc3 = monitor.rect.bottomRightCorner + CGPoint(x: 2, y: 2)
+        let brc1 = monitor.rect.bottomRightCorner + Point(x: 2, y: -yOff)
+        let brc2 = monitor.rect.bottomRightCorner + Point(x: -xOff, y: 2)
+        let brc3 = monitor.rect.bottomRightCorner + Point(x: 2, y: 2)
 
         // blc = bottomLeftCorner
-        let blc1 = monitor.rect.bottomLeftCorner + CGPoint(x: -2, y: -yOff)
-        let blc2 = monitor.rect.bottomLeftCorner + CGPoint(x: xOff, y: 2)
-        let blc3 = monitor.rect.bottomLeftCorner + CGPoint(x: -2, y: 2)
+        let blc1 = monitor.rect.bottomLeftCorner + Point(x: -2, y: -yOff)
+        let blc2 = monitor.rect.bottomLeftCorner + Point(x: xOff, y: 2)
+        let blc3 = monitor.rect.bottomLeftCorner + Point(x: -2, y: 2)
 
-        func contains(_ monitor: Monitor, _ point: CGPoint) -> Int { monitor.rect.contains(point) ? 1 : 0 }
+        func contains(_ monitor: MonitorInfo, _ point: Point) -> Int { monitor.rect.contains(point) ? 1 : 0 }
         let important = 10
 
         let corner: OptimalHideCorner =
@@ -182,12 +194,17 @@ private func layoutWorkspaces() async throws {
 
     // to reduce flicker, first unhide visible workspaces, then hide invisible ones
     for monitor in monitors {
-        let workspace = monitor.activeWorkspace
+        let workspace = monitor.visibleWorkspace
         workspace.allLeafWindowsRecursive.forEach { ($0 as! MacWindow).unhideFromCorner() } // todo as!
         try await workspace.layoutWorkspace()
     }
     for workspace in Workspace.all where !workspace.isVisible {
-        let corner = monitorToOptimalHideCorner[workspace.workspaceMonitor.rect.topLeftCorner] ?? .bottomRightCorner
+
+        // hotfix: A concurrent refresh session may garbage collect the workspace while this loop is suspended
+        // todo: drop this hotfix after we linearize all sessions
+        guard let monitorInfo = workspace.nodeMonitorInfo else { continue }
+
+        let corner = monitorToOptimalHideCorner[monitorInfo.rect.topLeftCorner] ?? .bottomRightCorner
         for window in workspace.allLeafWindowsRecursive {
             try await (window as! MacWindow).hideInCorner(corner) // todo as!
         }

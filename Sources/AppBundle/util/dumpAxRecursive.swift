@@ -18,13 +18,13 @@ func dumpAxRecursive(_ ax: AXUIElement, _ kind: AxKind, recursionDepth: Int = 0)
             ignored.append(key)
         } else {
             var raw: AnyObject?
-            if let status = .some(AXUIElementCopyAttributeValue(ax, key as CFString, &raw)), status != .success {
+            if let status = .some(unsafe AXUIElementCopyAttributeValue(ax, key as CFString, &raw)), status != .success {
                 failedAxRequest.append("get.\(key)(\(status.repr))")
             }
             result[key] = prettyValue(raw as Any?, recursionDepth: recursionDepth)
 
             var isWritable: DarwinBoolean = false
-            if let status = .some(AXUIElementIsAttributeSettable(ax, key as CFString, &isWritable)), status != .success {
+            if let status = .some(unsafe AXUIElementIsAttributeSettable(ax, key as CFString, &isWritable)), status != .success {
                 failedAxRequest.append("isWritable.\(key)(\(status.repr))")
             }
             if isWritable.boolValue { writable.append(key) }
@@ -57,14 +57,15 @@ private func prettyValue(_ value: Any?, recursionDepth: Int) -> Json {
     }
     if let value {
         let ax = value as! AXUIElement
-        if ax.get(Ax.roleAttr) == kAXButtonRole {
+        if ax.getIndividual(Ax.roleAttr).valueOrNil() == kAXButtonRole {
             return .dict(dumpAxRecursive(ax, .button, recursionDepth: recursionDepth))
         }
-        if let windowId = ax.containingWindowId() {
-            let title = ax.get(Ax.titleAttr)?.doubleQuoted ?? "nil"
-            let role = ax.get(Ax.roleAttr)?.doubleQuoted ?? "nil"
-            let subrole = ax.get(Ax.subroleAttr)?.doubleQuoted ?? "nil"
-            return .string("AXUIElement(AxWindowId=\(windowId), title=\(title), role=\(role), subrole=\(subrole))")
+        if let windowId = ax.containingNativeWindowId().valueOrNil() {
+            let (_title, _role, _subrole) = ax.getMultiple(Ax.titleAttr, Ax.roleAttr, Ax.subroleAttr, stopOnError: false)
+            let title = _title.valueOrNil()?.doubleQuoted ?? "nil"
+            let role = _role.valueOrNil()?.doubleQuoted ?? "nil"
+            let subrole = _subrole.valueOrNil()?.doubleQuoted ?? "nil"
+            return .string("AXUIElement(windowId_native=\(windowId), title=\(title), role=\(role), subrole=\(subrole))")
         }
         return .string(String(describing: value))
     }
@@ -74,7 +75,7 @@ private func prettyValue(_ value: Any?, recursionDepth: Int) -> Json {
 extension AXUIElement {
     fileprivate func attrs(failedAxRequest: inout [String]) -> [String] {
         var rawArray: CFArray?
-        if let status = .some(AXUIElementCopyAttributeNames(self, &rawArray)), status != .success {
+        if let status = .some(unsafe AXUIElementCopyAttributeNames(self, &rawArray)), status != .success {
             failedAxRequest.append("AXUIElementCopyAttributeNames(\(status.repr))")
         }
         return rawArray as? [String] ?? []

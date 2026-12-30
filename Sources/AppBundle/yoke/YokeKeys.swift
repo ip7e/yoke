@@ -27,7 +27,7 @@ final class YokeKeys {
             (Key.d, "⌥D", FloatingSnap.Direction.right, "move right"),
         ] as [(Key, String, FloatingSnap.Direction, String)] {
             bindCustom(key, .option, label: label) {
-                if let window = focus.windowOrNil, window.isFloating {
+                if let window = globalFocus.windowOrNil, window.isFloating {
                     FloatingSnap.shared.snap(dir)
                 } else {
                     yokeRunCommand(cmd)
@@ -53,7 +53,7 @@ final class YokeKeys {
 
         // Center — C (floating only, cycles full → compact)
         bindCustom(.c, label: "C") {
-            if let window = focus.windowOrNil, window.isFloating {
+            if let window = globalFocus.windowOrNil, window.isFloating {
                 FloatingSnap.shared.snap(.center)
             }
             yokeRefreshUI()
@@ -61,7 +61,7 @@ final class YokeKeys {
 
         // Layout — R (tiles ↔ accordion)
         bindCustom(.r, label: "R") {
-            if let window = focus.windowOrNil, !window.isFloating {
+            if let window = globalFocus.windowOrNil, !window.isFloating {
                 yokeRunCommand("layout tiles accordion")
             }
             yokeRefreshUI()
@@ -69,7 +69,7 @@ final class YokeKeys {
 
         // Layout — Shift+R (horizontal ↔ vertical)
         bindCustom(.r, .shift, label: "⇧R") {
-            if let window = focus.windowOrNil, !window.isFloating {
+            if let window = globalFocus.windowOrNil, !window.isFloating {
                 yokeRunCommand("layout horizontal vertical")
             }
             yokeRefreshUI()
@@ -210,11 +210,11 @@ final class YokeKeys {
 
 @MainActor
 func yokeRunCommand(_ cmd: String, then: (@MainActor () -> Void)? = nil) {
-    if case .cmd(let c) = parseCommand(cmd) {
-        Task {
+    if let c = parseYokeCommand(cmd) {
+        Task.startUnstructured {
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try? await runLightSession(.hotkeyBinding, token) {
-                _ = try await c.run(.defaultEnv, CmdIo(stdin: .emptyStdin))
+                _ = await c.run(.defaultEnv, .emptyStdin)
             }
             then?()
             yokeRefreshUI()

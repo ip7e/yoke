@@ -1,12 +1,14 @@
-#!/bin/bash
+#!/usr/bin/env bash
 cd "$(dirname "$0")"
 source ./script/setup.sh
 
-./generate.sh --ignore-cmd-help --ignore-shell-parser --codesign-identity "yoke-codesign"
+./generate.sh
 
-xcodebuild-pretty .debug-xcodebuild.log build \
+cd xcode
+/usr/bin/xcrun xcodebuild build \
     -scheme AeroSpace \
     -configuration Debug \
-    -derivedDataPath .xcode-build
+    -derivedDataPath .xcode-build \
+    AEROSPACE_CODE_SIGN_IDENTITY=yoke-codesign
 
-open .xcode-build/Build/Products/Debug/Yoke-Debug.app
+/usr/bin/open .xcode-build/Build/Products/Debug/Yoke-Debug.app

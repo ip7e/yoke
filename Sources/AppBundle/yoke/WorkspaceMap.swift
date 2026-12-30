@@ -18,7 +18,7 @@ final class WorkspaceMap: ObservableObject {
     @Published var occupiedWorkspaces: Set<String> = []
 
     func refreshAll() {
-        activeWorkspace = focus.workspace.name
+        activeWorkspace = globalFocus.workspace.name
         occupiedWorkspaces = Set(
             Workspace.all
                 .filter { !$0.isEffectivelyEmpty }
@@ -29,12 +29,12 @@ final class WorkspaceMap: ObservableObject {
         screenSize = screen.frame.size
 
         // Get window IDs on current workspace from the tree
-        let currentWorkspace = focus.workspace
-        let focusedWin = focus.windowOrNil
+        let currentWorkspace = globalFocus.workspace
+        let focusedWin = globalFocus.windowOrNil
         let allWindows = currentWorkspace.allLeafWindowsRecursive
-        let wsWindowIds = Set(allWindows.map { $0.windowId })
-        let floatingIds = Set(allWindows.filter { $0.isFloating }.map { $0.windowId })
-        let focusedId = focusedWin?.windowId ?? 0
+        let wsWindowIds = Set(allWindows.compactMap { $0.nativeWindowId })
+        let floatingIds = Set(allWindows.filter { $0.isFloating }.compactMap { $0.nativeWindowId })
+        let focusedId = focusedWin?.nativeWindowId ?? 0
 
         // Get frames from CGWindowList (fast, no async)
         guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }

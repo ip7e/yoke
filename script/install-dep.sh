@@ -1,9 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
 cd "$(dirname "$0")/.."
 source ./script/setup.sh
 
 all=0
-antlr=0
 complgen=0
 swiftlint=0
 swiftformat=0
@@ -12,7 +11,6 @@ bundler=0
 periphery=0
 while test $# -gt 0; do
     case $1 in
-        --antlr) antlr=1; shift ;;
         --complgen) complgen=1; shift ;;
         --swiftlint) swiftlint=1; shift ;;
         --xcodegen) xcodegen=1; shift ;;
@@ -24,7 +22,7 @@ while test $# -gt 0; do
     esac
 done
 
-get-marker() { echo ".deps/markers/$1/$(echo "$@" | shasum | awk '{print $1}').marker"; }
+get-marker() { echo ".deps/markers/$1/$(echo "$@" | shasum -a 256 | awk '{print $1}').marker"; }
 
 create-marker() {
     dir="$(dirname "$1")"
@@ -36,18 +34,6 @@ if test $all == 1 || test $bundler == 1; then
     marker=$(get-marker bundler "$(cat ./Gemfile)" "$(cat ./.bundle/*)")
     if ! test -f "$marker"; then
         bundler install
-        create-marker "$marker"
-    fi
-fi
-
-if test $all == 1 || test $antlr == 1; then
-    # https://github.com/antlr/antlr4/releases
-    antlr_tools='antlr4-tools==0.2.1'
-    marker=$(get-marker antlr $antlr_tools $antlr_version)
-    if ! test -f "$marker"; then
-        python3 -m venv .deps/python-venv
-        source .deps/python-venv/bin/activate
-        python3 -m pip install "$antlr_tools"
         create-marker "$marker"
     fi
 fi
@@ -88,40 +74,40 @@ lazy-download-zip-and-link-bin() {
 
 if test $all == 1 || test $swiftlint == 1; then
     # https://github.com/realm/SwiftLint/releases
-    swiftlint_version=0.62.2
+    swiftlint_version=0.65.1
     lazy-download-zip-and-link-bin \
         swiftlint \
         https://github.com/realm/SwiftLint/releases/download/$swiftlint_version/SwiftLintBinary.artifactbundle.zip \
-        '3047357eee0838a0bafc7a6e65cd1aad61734b30d7233e28f3434149fe02f522  .deps/swiftlint/dist/zip.zip' \
+        'c3a1d77647ca18c1b7e9be7dbc6cd4490d26422f28814b76370244ff61970869  .deps/swiftlint/dist/zip.zip' \
         SwiftLintBinary.artifactbundle/macos/swiftlint
 fi
 
 if test $all == 1 || test $xcodegen == 1; then
     # https://github.com/yonaskolb/XcodeGen/releases
-    xcodegen_version=2.44.1
+    xcodegen_version=2.49.1
     lazy-download-zip-and-link-bin \
         xcodegen \
         https://github.com/yonaskolb/XcodeGen/releases/download/$xcodegen_version/xcodegen.artifactbundle.zip \
-        'cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c54a81867eb2  .deps/xcodegen/dist/zip.zip' \
+        'ff0f326038509375ba0406181d6c3c395250c0a451e0a4cf4e7f918a6ee27529  .deps/xcodegen/dist/zip.zip' \
         xcodegen.artifactbundle/xcodegen-$xcodegen_version-macosx/bin/xcodegen
 fi
 
 if test $all == 1 || test $swiftformat == 1; then
     # https://github.com/nicklockwood/SwiftFormat/releases
-    swiftformat_version=0.58.6
+    swiftformat_version=0.64.8
     lazy-download-zip-and-link-bin \
         swiftformat \
         https://github.com/nicklockwood/SwiftFormat/releases/download/$swiftformat_version/swiftformat.artifactbundle.zip \
-        'd2ee571b3f15c173b1789b82b9fcf1e799cff66de0ae9f6839bd35aa8e9b9608  .deps/swiftformat/dist/zip.zip' \
+        'f1facdc9efbeb9cad2af7e91836178ca9854f909e86347385b263cd85ab44c3b  .deps/swiftformat/dist/zip.zip' \
         swiftformat.artifactbundle/swiftformat-$swiftformat_version-macos/bin/swiftformat
 fi
 
 if test $all == 1 || test $periphery == 1; then
-    # https://github.com/peripheryapp/periphery/releases
-    periphery_version=3.6.0
+    # https://github.com/nikitabobko/periphery/releases
+    periphery_version=1.0.0
     lazy-download-zip-and-link-bin \
         periphery \
-        https://github.com/peripheryapp/periphery/releases/download/$periphery_version/periphery-$periphery_version.zip \
-        '983cb6bad09b7030f0ec151e05f650dbf450eb624bd361a0ad89c59fdbf18182  .deps/periphery/dist/zip.zip' \
+        https://github.com/nikitabobko/periphery/releases/download/v$periphery_version/periphery-arm-v$periphery_version.zip \
+        '28ef394d85c0b7edc76b9060f519cc03742c865c4a922a2e8efe27344e5e2132  .deps/periphery/dist/zip.zip' \
         periphery
 fi

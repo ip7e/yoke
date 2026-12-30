@@ -5,43 +5,63 @@ import SwiftUI
 @MainActor
 public func menuBar(viewModel: TrayMenuModel) -> some Scene { // todo should it be converted to "SwiftUI struct"?
     MenuBarExtra {
-        if let token: RunSessionGuard = .isServerEnabled {
-            Text("Workspaces:")
-            ForEach(viewModel.workspaces, id: \.name) { workspace in
+        if viewModel.axPermissionStatus == .granted {
+            if viewModel.isAxApiDisabled {
                 Button {
-                    Task {
-                        try await runLightSession(.menuBarButton, token) { _ = Workspace.get(byName: workspace.name).focusWorkspace() }
-                    }
+                    restartApp()
                 } label: {
-                    Toggle(isOn: .constant(workspace.isFocused)) {
-                        Text(workspace.name + workspace.suffix).font(.system(.body, design: .monospaced))
+                    Label(
+                        "\(aeroSpaceAppName) lost macOS accessibility permission, likely due to an update. Restart...",
+                        systemImage: "exclamationmark.triangle.fill",
+                    )
+                }
+                Divider()
+            }
+            if let token: RunSessionGuard = .isServerEnabled {
+                Text("Workspaces:")
+                ForEach(viewModel.workspaces, id: \.name) { workspace in
+                    Button {
+                        Task.startUnstructured {
+                            try await runLightSession(.menuBarButton, token) { _ = Workspace.getOrCreate(byName: workspace.name).focusWorkspace() }
+                        }
+                    } label: {
+                        Toggle(isOn: .constant(workspace.isFocused)) {
+                            Text(workspace.name + workspace.suffix).font(.system(.body, design: .monospaced))
+                        }
                     }
                 }
+                Divider()
+            }
+            Button("Restart Onboarding") {
+                OnboardingState.shared.reset()
+                OnboardingState.shared.startOnboarding()
+                YokeKeys.shared.deactivate()
+                yokeSwitchToMode("main")
+                YokePanel.shared.showPassive()
+                installOnboardingKeyMonitors()
+            }
+            Divider()
+        } else {
+            Button("\(aeroSpaceAppName) needs macOS permission to move windows") {
+                viewModel.axPermissionStatus = .waitingWithPrompt
             }
             Divider()
         }
-        Button("Restart Onboarding") {
-            OnboardingState.shared.reset()
-            OnboardingState.shared.startOnboarding()
-            YokeKeys.shared.deactivate()
-            yokeSwitchToMode("main")
-            YokePanel.shared.showPassive()
-            installOnboardingKeyMonitors()
-        }
-        Divider()
         Button("Quit") {
-            Task {
-                defer { terminateApp() }
-                try await terminationHandler.beforeTermination()
-            }
+            Task.startUnstructured { quitApp() }
         }.keyboardShortcut("Q", modifiers: .command)
     } label: {
-        if viewModel.isEnabled {
-            MenuBarLabel().environmentObject(viewModel)
-        } else {
-            Image(systemName: "pause.circle.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
+        switch (viewModel.axPermissionStatus, viewModel.isEnabled) {
+            case (.granted, true):
+                MenuBarLabel().environmentObject(viewModel)
+            case (.granted, false):
+                Image(systemName: "pause.circle.fill")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            case (_, _):
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
         }
     }
 }
@@ -61,25 +81,26 @@ func openConfigButton(showShortcutGroup: Bool = false) -> some View {
                 fallbackConfig.open(with: editor)
         }
     }.keyboardShortcut(",", modifiers: .command)
-    if showShortcutGroup {
-        shortcutGroup(label: Text("⌘ ,"), content: button)
-    } else {
-        button
+    switch showShortcutGroup {
+        case true: shortcutGroup(label: Text("⌘ ,"), content: button)
+        case false: button
     }
 }
 
 @MainActor @ViewBuilder
-func reloadConfigButton(showShortcutGroup: Bool = false) -> some View {
+func reloadConfigButton(showShortcutGroup: Bool = false, warningsAsErrors: Bool) -> some View {
     if let token: RunSessionGuard = .isServerEnabled {
         let button = Button("Reload config") {
-            Task {
-                try await runLightSession(.menuBarButton, token) { _ = try await reloadConfig() }
+            Task.startUnstructured {
+                try await runLightSession(.menuBarButton, token) {
+                    let args: ReloadConfigCmdArgs = ReloadConfigCmdArgs(rawArgs: []).with(\.warningsAsErrors, warningsAsErrors)
+                    _ = await reloadConfig_nonCancellable(args: args)
+                }
             }
         }.keyboardShortcut("R", modifiers: .command)
-        if showShortcutGroup {
-            shortcutGroup(label: Text("⌘ R"), content: button)
-        } else {
-            button
+        switch showShortcutGroup {
+            case true: shortcutGroup(label: Text("⌘ R"), content: button)
+            case false: button
         }
     }
 }

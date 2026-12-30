@@ -69,7 +69,7 @@ final class UpdateChecker: ObservableObject {
             let remote = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
             let current = aeroSpaceAppVersion
 
-            Task { @MainActor in
+            Task.startUnstructured { @MainActor in
                 guard let self else { return }
                 let newState = State(lastCheck: Date())
                 self.saveState(newState)

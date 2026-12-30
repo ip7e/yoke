@@ -3,7 +3,7 @@ import Foundation
 
 let configDotfileName = ".aerospace.toml"
 func findCustomConfigUrl() -> ConfigFile {
-    // Yoke: skip config file discovery, always use the bundled default config
+    // Yoke: skip config file discovery, always use the inline config
     return .noCustomConfigExists
 }
 

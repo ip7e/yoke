@@ -5,32 +5,31 @@ struct ListMonitorsCommand: Command {
     let args: ListMonitorsCmdArgs
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
-    func run(_ env: CmdEnv, _ io: CmdIo) -> Bool {
-        let focus = focus
-        var result = sortedMonitors
+    func run(_ env: CmdEnv, _ io: CmdIo) -> BinaryExitCode {
+        let focus = globalFocus
+        var result = globalSortedMonitorInfos
         if let focused = args.focused {
-            result = result.filter { (monitor) in (monitor.activeWorkspace == focus.workspace) == focused }
+            result = result.filter { (monitor) in (monitor.visibleWorkspace == focus.workspace) == focused }
         }
         if let mouse = args.mouse {
-            let mouseWorkspace = mouseLocation.monitorApproximation.activeWorkspace
-            result = result.filter { (monitor) in (monitor.activeWorkspace == mouseWorkspace) == mouse }
+            let mouseWorkspace = mouseLocation.monitorApproximation.visibleWorkspace
+            result = result.filter { (monitor) in (monitor.visibleWorkspace == mouseWorkspace) == mouse }
         }
 
-        if args.outputOnlyCount {
-            return io.out("\(result.count)")
-        } else {
-            let list = result.map { AeroObj.monitor($0) }
-            if args.json {
-                return switch list.formatToJson(args.format, ignoreRightPaddingVar: args._format.isEmpty) {
-                    case .success(let json): io.out(json)
-                    case .failure(let msg): io.err(msg)
+        lazy var list = result.map(AeroObj.monitor)
+        return switch true {
+            case args.outputOnlyCount:
+                .succ(io.out("\(result.count)"))
+            case args.json:
+                switch list.formatToJson(args.format, ignoreRightPaddingVar: args._format.isEmpty) {
+                    case .success(let json): .succ(io.out(json))
+                    case .failure(let msg): .fail(io.err(msg))
                 }
-            } else {
-                return switch list.format(args.format) {
-                    case .success(let lines): io.out(lines)
-                    case .failure(let msg): io.err(msg)
+            default:
+                switch list.format(args.format) {
+                    case .success(let lines): .succ(io.out(lines))
+                    case .failure(let msg): .fail(io.err(msg.map(\.description).joinErrors()))
                 }
-            }
         }
     }
 }

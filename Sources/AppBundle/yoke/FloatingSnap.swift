@@ -19,7 +19,7 @@ final class FloatingSnap {
     private var vertical: Vertical = .full
     private var centered: Bool = false
     private var centerWide: Bool = true
-    private var trackedWindowId: UInt32?
+    private var trackedWindowId: OpaqueWindowId?
 
     private init() {}
 
@@ -88,30 +88,30 @@ final class FloatingSnap {
 
     // MARK: - Frame application
 
-    private func floatingWindow() -> (MacWindow, UInt32)? {
-        guard let window = focus.windowOrNil, window.isFloating,
+    private func floatingWindow() -> (MacWindow, OpaqueWindowId)? {
+        guard let window = globalFocus.windowOrNil, window.isFloating,
               let macWin = window as? MacWindow else { return nil }
         return (macWin, window.windowId)
     }
 
     private func applyEdgeFrame(_ macWin: MacWindow) {
-        let s = focus.workspace.workspaceMonitor.visibleRect
+        let s = globalFocus.workspace.workspaceMonitorInfo.visibleRect
 
         let w = s.width * hFraction.rawValue
         let h: CGFloat = vertical == .full ? s.height : s.height / 2
         let x = edge == .right ? s.topLeftX + s.width - w : s.topLeftX
         let y = vertical == .bottom ? s.topLeftY + s.height / 2 : s.topLeftY
 
-        macWin.setAxFrame(CGPoint(x: x, y: y), CGSize(width: w, height: h))
+        macWin.setAxFrame(Point(x: x, y: y), CGSize(width: w, height: h))
     }
 
     private func applyCenterFrame(_ macWin: MacWindow) {
-        let s = focus.workspace.workspaceMonitor.visibleRect
+        let s = globalFocus.workspace.workspaceMonitorInfo.visibleRect
 
         if centerWide {
             // Full width, full height
             macWin.setAxFrame(
-                CGPoint(x: s.topLeftX, y: s.topLeftY),
+                Point(x: s.topLeftX, y: s.topLeftY),
                 CGSize(width: s.width, height: s.height),
             )
         } else {
@@ -120,7 +120,7 @@ final class FloatingSnap {
             let h = s.height * 0.8
             let x = s.topLeftX + (s.width - w) / 2
             let y = s.topLeftY + (s.height - h) / 2
-            macWin.setAxFrame(CGPoint(x: x, y: y), CGSize(width: w, height: h))
+            macWin.setAxFrame(Point(x: x, y: y), CGSize(width: w, height: h))
         }
     }
 }

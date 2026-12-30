@@ -1,42 +1,30 @@
 extension Optional {
-    public func orDie(
-        _ message: String = "",
-        file: StaticString = #fileID,
-        line: Int = #line,
-        column: Int = #column,
-        function: String = #function,
-    ) -> Wrapped {
-        self ?? dieT("orDie: " + message, file: file, line: line, column: column, function: function)
+    public func orDie(_ message: String = "", fileId: MyFileId = #myFileId) -> Wrapped {
+        self ?? dieT("orDie: " + message, fileId: fileId)
     }
 
-    public func orFailure<F: Error>(_ or: @autoclosure () -> F) -> Result<Wrapped, F> {
-        if let ok = self {
-            return .success(ok)
-        } else {
-            return .failure(or())
-        }
-    }
-
-    public func flatMapAsync<U>(_ transform: (Wrapped) async throws -> U?) async rethrows -> U? {
-        if let ok = self {
-            return try await transform(ok)
-        } else {
-            return nil
-        }
+    public func toResult<F>(_ or: @autoclosure () -> F) -> Res<Wrapped, F> {
+        self.map(Res.success) ?? .failure(or())
     }
 
     public func asList() -> [Wrapped] {
-        if let ok = self {
-            return [ok]
-        } else {
-            return []
+        switch self {
+            case let ok?: [ok]
+            case nil: []
+        }
+    }
+
+    public func flattenOptional<T>() -> T? where Wrapped == T? {
+        switch self {
+            case let x?: x
+            case nil: nil
         }
     }
 
     public var prettyDescription: String {
-        if let unwrapped = self {
-            return String(describing: unwrapped)
+        switch self {
+            case let ok?: String(describing: ok)
+            case nil: "nil"
         }
-        return "nil"
     }
 }

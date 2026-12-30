@@ -48,7 +48,7 @@ final class YokePanel {
         yokeRefreshUI()
 
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
-            Task { @MainActor in
+            Task.startUnstructured { @MainActor in
                 yokeRefreshUI()
             }
         }
@@ -66,7 +66,7 @@ final class YokePanel {
 
         // Light poll for window count updates during onboarding
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-            Task { @MainActor in
+            Task.startUnstructured { @MainActor in
                 WorkspaceMap.shared.refreshAll()
                 OnboardingState.shared.updateWindowCount(WorkspaceMap.shared.windows.count)
             }

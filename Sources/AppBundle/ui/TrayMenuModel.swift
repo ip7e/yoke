@@ -14,17 +14,31 @@ public final class TrayMenuModel: ObservableObject {
     @Published var experimentalUISettings: ExperimentalUISettings = ExperimentalUISettings()
     // periphery:ignore - Unused in Yoke, kept to stay close to upstream
     @Published var sponsorshipMessage: String = sponsorshipPrompts.randomElement().orDie()
+    @Published var lastReloadConfigContainedWarnings: Bool = false
+    @Published var isAxApiDisabled: Bool = false
+    var hasWarnings: Bool { lastReloadConfigContainedWarnings || isAxApiDisabled }
+    @Published var axPermissionStatus: AxPermissionStatus = .waitingWithPrompt {
+        didSet { axPermissionStatusPoll?.cancel() }
+    }
+    var axPermissionStatusPoll: Task<Void, Never>? = nil
+}
+
+enum AxPermissionStatus: Equatable {
+    case granted
+    case waiting
+    case waitingWithPrompt
 }
 
 @MainActor func updateTrayText() {
-    let sortedMonitors = sortedMonitors
-    let focus = focus
+    let sortedMonitors = globalSortedMonitorInfos
+    let focus = globalFocus
     TrayMenuModel.shared.trayText = (activeMode?.takeIf { $0 != mainModeId }?.first.map { "(\($0.uppercased())) " } ?? "") +
         sortedMonitors
+        .lazy
         .map {
-            let hasFullscreenWindows = $0.activeWorkspace.allLeafWindowsRecursive.contains { $0.isFullscreen }
-            let activeWorkspaceName = hasFullscreenWindows ? "[\($0.activeWorkspace.name)]" : $0.activeWorkspace.name
-            return ($0.activeWorkspace == focus.workspace && sortedMonitors.count > 1 ? "*" : "") + activeWorkspaceName
+            let hasFullscreenWindows = $0.visibleWorkspace.allLeafWindowsRecursive.contains { $0.isFullscreen }
+            let visibleWorkspaceName = hasFullscreenWindows ? "[\($0.visibleWorkspace.name)]" : $0.visibleWorkspace.name
+            return ($0.visibleWorkspace == focus.workspace && sortedMonitors.count > 1 ? "*" : "") + visibleWorkspaceName
         }
         .joined(separator: " │ ")
     TrayMenuModel.shared.workspaces = Workspace.all.map {
@@ -32,7 +46,7 @@ public final class TrayMenuModel: ObservableObject {
         let dash = " - "
         let suffix = switch true {
             case !apps.isEmpty: dash + apps.sorted().joinTruncating(separator: ", ", length: 25)
-            case $0.isVisible: dash + $0.workspaceMonitor.name
+            case $0.isVisible: dash + $0.workspaceMonitorInfo.name
             default: ""
         }
         let hasFullscreenWindows = $0.allLeafWindowsRecursive.contains { $0.isFullscreen }
@@ -46,11 +60,11 @@ public final class TrayMenuModel: ObservableObject {
         )
     }
     var items = sortedMonitors.map {
-        let hasFullscreenWindows = $0.activeWorkspace.allLeafWindowsRecursive.contains { $0.isFullscreen }
+        let hasFullscreenWindows = $0.visibleWorkspace.allLeafWindowsRecursive.contains { $0.isFullscreen }
         return TrayItem(
             type: .workspace,
-            name: $0.activeWorkspace.name,
-            isActive: $0.activeWorkspace == focus.workspace,
+            name: $0.visibleWorkspace.name,
+            isActive: $0.visibleWorkspace == focus.workspace,
             hasFullscreenWindows: hasFullscreenWindows,
         )
     }
@@ -86,23 +100,16 @@ struct TrayItem: Hashable, Identifiable {
     let hasFullscreenWindows: Bool
     var systemImageName: String? {
         // System image type is only valid for numbers 0 to 50 and single capital char workspace name
-        if let number = Int(name) {
-            if !(0 ... 50).contains(number) { return nil }
-        } else if name.count == 1 {
-            if !validLetters.contains(name) { return nil }
-        } else {
-            return nil
+        switch Int(name) {
+            case let number?: if !(0 ... 50).contains(number) { return nil }
+            case nil where name.count == 1: if !validLetters.contains(name) { return nil }
+            default: return nil
         }
         let lowercasedName = name.lowercased()
-        switch type {
-            case .mode:
-                return "\(lowercasedName).circle"
-            case .workspace:
-                if isActive {
-                    return "\(lowercasedName).square.fill"
-                } else {
-                    return "\(lowercasedName).square"
-                }
+        return switch type {
+            case .mode: "\(lowercasedName).circle"
+            case .workspace where isActive: "\(lowercasedName).square.fill"
+            case .workspace: "\(lowercasedName).square"
         }
     }
     var id: String {

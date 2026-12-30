@@ -3,10 +3,9 @@ import SwiftUI
 struct ExperimentalUISettings {
     var displayStyle: MenuBarStyle {
         get {
-            if let value = UserDefaults.standard.string(forKey: ExperimentalUISettingsItems.displayStyle.rawValue) {
-                return MenuBarStyle(rawValue: value) ?? .monospacedText
-            } else {
-                return .monospacedText
+            switch UserDefaults.standard.string(forKey: ExperimentalUISettingsItems.displayStyle.rawValue) {
+                case let value?: MenuBarStyle(rawValue: value) ?? .monospacedText
+                case nil: .monospacedText
             }
         }
         set {
@@ -63,9 +62,13 @@ struct MenuBarStyleButton: View {
             viewModel.experimentalUISettings.displayStyle = style
         } label: {
             Toggle(isOn: .constant(viewModel.experimentalUISettings.displayStyle == style)) {
-                MenuBarLabel(style: style, color: color)
-                    .environmentObject(viewModel)
-                Text(" -  " + style.title)
+                Label {
+                    Text(" -  " + style.title)
+                } icon: {
+                    MenuBarLabel(style: style, color: color)
+                        .environmentObject(viewModel)
+                }
+                .labelStyle(.titleAndIcon)
             }
         }
     }

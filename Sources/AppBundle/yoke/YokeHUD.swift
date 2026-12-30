@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - Active skin
 
-nonisolated(unsafe) let activeSkin: any YokeSkin = TESkin()
+@MainActor let activeSkin: any YokeSkin = TESkin()
 
 // MARK: - Public entry point
 
@@ -23,6 +23,12 @@ public func initYoke() {
     // Register yoke's own hotkeys (start paused, independent of aerospace's config)
     YokeKeys.shared.setup()
 
+    yokeLog("initYoke: done")
+}
+
+/// The event tap and the global key monitors don't work if they are created before macOS grants the permission
+@MainActor
+func yokeOnAccessibilityGranted() {
     // Install the block tap (blocks unregistered keys when yoke is visible)
     if let (tap, source) = installYokeBlockTap() {
         YokePanel.shared.blockTap = tap
@@ -43,8 +49,6 @@ public func initYoke() {
     } else {
         yokeLog("onboarding complete, skipping passive show")
     }
-
-    yokeLog("initYoke: done")
 }
 
 // MARK: - Onboarding key monitors (Space to start, Shift+P to skip)
@@ -94,6 +98,15 @@ func yokeLog(_ msg: String) {
     logFile.closeFile()
 }
 
+func parseYokeCommand(_ raw: String) -> Shell<any Command>? {
+    if case .cmd(let c) = parseCommand(raw, allowExecAndForget: false, allowEval: false) { c } else { nil }
+}
+
+extension Window {
+    /// CGWindowList knows only native ids. windowId is AeroSpace's own id
+    @MainActor var nativeWindowId: UInt32? { macAppUnsafe.nativeWindowId(of: windowId) }
+}
+
 // MARK: - Re-inject after config reload
 
 @MainActor private var yokeGlobalFlagsMonitor: Any?
@@ -108,7 +121,7 @@ public func yokeOnConfigReloaded() {
     if let m = yokeGlobalFlagsMonitor { NSEvent.removeMonitor(m) }
     if let m = yokeLocalFlagsMonitor { NSEvent.removeMonitor(m) }
     yokeGlobalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { event in
-        Task { @MainActor in
+        Task.startUnstructured { @MainActor in
             let alt = event.modifierFlags.contains(.option)
             let shift = event.modifierFlags.contains(.shift)
             if alt != KeyState.shared.altHeld { KeyState.shared.altHeld = alt }
@@ -116,7 +129,7 @@ public func yokeOnConfigReloaded() {
         }
     }
     yokeLocalFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
-        Task { @MainActor in
+        Task.startUnstructured { @MainActor in
             let alt = event.modifierFlags.contains(.option)
             let shift = event.modifierFlags.contains(.shift)
             if alt != KeyState.shared.altHeld { KeyState.shared.altHeld = alt }
@@ -133,11 +146,11 @@ public func yokeOnConfigReloaded() {
 
 @MainActor
 func yokeSwitchToMode(_ mode: String, _ then: (@MainActor () -> Void)? = nil) {
-    if case .cmd(let c) = parseCommand("mode \(mode)") {
-        Task {
+    if let c = parseYokeCommand("mode \(mode)") {
+        Task.startUnstructured {
             guard let token: RunSessionGuard = .isServerEnabled else { return }
             try? await runLightSession(.hotkeyBinding, token) {
-                _ = try await c.run(.defaultEnv, CmdIo(stdin: .emptyStdin))
+                _ = await c.run(.defaultEnv, .emptyStdin)
             }
             then?()
         }
@@ -198,16 +211,7 @@ func injectYokeBindingsIntoConfig() {
 
 @MainActor
 func addBinding(toMode mode: String, key: Key, modifiers: NSEvent.ModifierFlags, commands cmdStr: String?, afterAction: @escaping @MainActor () -> Void) {
-    // Parse the aerospace command(s) if any
-    var cmds: [any Command] = []
-    if let cmdStr {
-        for part in cmdStr.split(separator: ";").map(String.init) {
-            if case .cmd(let c) = parseCommand(part.trimmingCharacters(in: .whitespaces)) {
-                cmds.append(c)
-            }
-        }
-    }
-
+    let cmds = cmdStr.flatMap(parseYokeCommand) ?? .empty
     let keyNotation = (modifiers.isEmpty ? "" : modifiers.toString() + "-") + key.toString()
     let binding = HotkeyBinding(modifiers, key, cmds, descriptionWithKeyNotation: keyNotation)
 
@@ -248,11 +252,11 @@ nonisolated let yokeStateQueue = DispatchQueue(label: "yoke.state")
 nonisolated(unsafe) private var _yokeRegisteredKeys = Set<YokeKeyCombo>()
 
 nonisolated func yokeSetRegisteredKeys(_ keys: Set<YokeKeyCombo>) {
-    yokeStateQueue.sync { _yokeRegisteredKeys = keys }
+    yokeStateQueue.sync { unsafe _yokeRegisteredKeys = keys }
 }
 
 nonisolated func yokeCheckRegisteredKey(_ combo: YokeKeyCombo) -> Bool {
-    yokeStateQueue.sync { _yokeRegisteredKeys.contains(combo) }
+    yokeStateQueue.sync { unsafe _yokeRegisteredKeys.contains(combo) }
 }
 
 // MARK: - Event tap to block unregistered keys in yoke mode
@@ -260,7 +264,7 @@ nonisolated func yokeCheckRegisteredKey(_ combo: YokeKeyCombo) -> Bool {
 nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
     let eventMask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
 
-    guard let tap = CGEvent.tapCreate(
+    guard let tap = unsafe CGEvent.tapCreate(
         tap: .cgSessionEventTap,
         place: .tailAppendEventTap, // after HotKey handlers
         options: .defaultTap,
@@ -269,12 +273,12 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
             // macOS turns a slow tap off and tells us only through this event
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 DispatchQueue.main.async { YokePanel.shared.reenableBlockTapIfVisible() }
-                return Unmanaged.passUnretained(event)
+                return unsafe Unmanaged.passUnretained(event)
             }
 
             // Only block when yoke is visible (check without MainActor)
             guard yokeIsPanelVisible() else {
-                return Unmanaged.passUnretained(event)
+                return unsafe Unmanaged.passUnretained(event)
             }
 
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
@@ -282,14 +286,14 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
 
             // If this key is registered, let it through (HotKey already handled it)
             if yokeCheckRegisteredKey(combo) {
-                return Unmanaged.passUnretained(event)
+                return unsafe Unmanaged.passUnretained(event)
             }
 
             // Also allow modifier-only changes and esc/enter (already handled by HotKey)
             let escCode: UInt16 = 53
             let enterCode: UInt16 = 36
             if keyCode == escCode || keyCode == enterCode {
-                return Unmanaged.passUnretained(event)
+                return unsafe Unmanaged.passUnretained(event)
             }
 
             // Block unregistered key + flash error
@@ -320,11 +324,11 @@ nonisolated func installYokeBlockTap() -> (CFMachPort, CFRunLoopSource)? {
 nonisolated(unsafe) private var _yokePanelVisible = false
 
 nonisolated func yokeSetPanelVisible(_ value: Bool) {
-    yokeStateQueue.sync { _yokePanelVisible = value }
+    yokeStateQueue.sync { unsafe _yokePanelVisible = value }
 }
 
 nonisolated func yokeIsPanelVisible() -> Bool {
-    yokeStateQueue.sync { _yokePanelVisible }
+    yokeStateQueue.sync { unsafe _yokePanelVisible }
 }
 
 // MARK: - UI refresh after any yoke action
@@ -336,7 +340,7 @@ func yokeRefreshUI() {
     if OnboardingState.shared.isComplete || OnboardingState.shared.step >= 5 {
         showFocusBorder()
     }
-    KeyState.shared.focusedIsFloating = focus.windowOrNil?.isFloating ?? false
+    KeyState.shared.focusedIsFloating = globalFocus.windowOrNil?.isFloating ?? false
     OnboardingState.shared.updateWindowCount(WorkspaceMap.shared.windows.count)
 }
 
@@ -344,7 +348,7 @@ func yokeRefreshUI() {
 
 @MainActor
 func yokeResizeFocusedWindow(by amount: CGFloat) {
-    if let window = focus.windowOrNil {
+    if let window = globalFocus.windowOrNil {
         if window.isFloating {
             resizeFloatingWindow(by: amount)
         } else {
@@ -367,21 +371,21 @@ func yokeToggleFloating() {
 
 @MainActor
 func resizeFloatingWindow(by amount: CGFloat) {
-    guard let window = focus.windowOrNil, window.isFloating,
+    guard let window = globalFocus.windowOrNil, window.isFloating,
           let macWin = window as? MacWindow else { return }
 
     // Get current frame via CGWindowList
     guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
     for w in windowList {
         guard let wid = w[kCGWindowNumber as String] as? UInt32,
-              wid == window.windowId,
+              wid == window.nativeWindowId,
               let bounds = w[kCGWindowBounds as String] as? [String: CGFloat],
               let x = bounds["X"], let y = bounds["Y"],
               let width = bounds["Width"], let height = bounds["Height"]
         else { continue }
 
         // Proportional resize: distribute amount by aspect ratio, clamp to screen
-        let screen = focus.workspace.workspaceMonitor.visibleRect
+        let screen = globalFocus.workspace.workspaceMonitorInfo.visibleRect
         let total = width + height
         let hAmount = amount * (width / total)
         let vAmount = amount * (height / total)
@@ -390,7 +394,7 @@ func resizeFloatingWindow(by amount: CGFloat) {
         let newX = max(screen.topLeftX, x - (newW - width) / 2)
         let newY = max(screen.topLeftY, y - (newH - height) / 2)
 
-        macWin.setAxFrame(CGPoint(x: newX, y: newY), CGSize(width: newW, height: newH))
+        macWin.setAxFrame(Point(x: newX, y: newY), CGSize(width: newW, height: newH))
         return
     }
 }
@@ -399,13 +403,13 @@ func resizeFloatingWindow(by amount: CGFloat) {
 
 @MainActor
 func centerFocusedWindow() {
-    guard let window = focus.windowOrNil, window.isFloating,
+    guard let window = globalFocus.windowOrNil, window.isFloating,
           let macWin = window as? MacWindow else { return }
 
-    let screen = focus.workspace.workspaceMonitor.visibleRect
+    let screen = globalFocus.workspace.workspaceMonitorInfo.visibleRect
     let margin: CGFloat = 80
     macWin.setAxFrame(
-        CGPoint(x: screen.topLeftX + margin, y: screen.topLeftY + margin),
+        Point(x: screen.topLeftX + margin, y: screen.topLeftY + margin),
         CGSize(width: screen.width - margin * 2, height: screen.height - margin * 2),
     )
 }
@@ -427,7 +431,7 @@ public func yokeAfterBinding(mode: String, _ binding: String) {
 
 @MainActor
 func focusedWindowFrame() -> NSRect? {
-    guard let window = focus.windowOrNil else { return nil }
+    guard let window = globalFocus.windowOrNil else { return nil }
     guard let mainScreen = NSScreen.screens.first else { return nil }
     let screenHeight = mainScreen.frame.height
 
@@ -446,7 +450,7 @@ func focusedWindowFrame() -> NSRect? {
     guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
     for w in windowList {
         guard let wid = w[kCGWindowNumber as String] as? UInt32,
-              wid == window.windowId,
+              wid == window.nativeWindowId,
               let bounds = w[kCGWindowBounds as String] as? [String: CGFloat],
               let x = bounds["X"], let y = bounds["Y"],
               let width = bounds["Width"], let height = bounds["Height"]
@@ -464,7 +468,7 @@ final class BorderView: NSView {
         let cfg = activeSkin.borderConfig
         let inset: CGFloat = 10
         let rect = bounds.insetBy(dx: inset, dy: inset)
-        let path = CGPath(roundedRect: rect, cornerWidth: cfg.cornerRadius, cornerHeight: cfg.cornerRadius, transform: nil)
+        let path = unsafe CGPath(roundedRect: rect, cornerWidth: cfg.cornerRadius, cornerHeight: cfg.cornerRadius, transform: nil)
 
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: cfg.glowRadius,

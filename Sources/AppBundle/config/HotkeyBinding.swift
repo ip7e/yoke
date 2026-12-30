@@ -6,6 +6,8 @@ import HotKey
 @MainActor private var hotkeys: [String: HotKey] = [:]
 
 @MainActor func resetHotKeys() {
+    // Explicitly unregister all hotkeys. We cannot always rely on destruction of the HotKey object to trigger
+    // unregistration because we might be running inside a hotkey handler that is keeping its HotKey object alive.
     for (_, key) in hotkeys {
         key.isEnabled = false
     }
@@ -24,58 +26,46 @@ extension HotKey {
 }
 
 @MainActor var activeMode: String? = mainModeId
-@MainActor func activateMode(_ targetMode: String?) async throws {
+@MainActor func activateMode_nonCancellable(_ targetMode: String?) async {
     let targetBindings = targetMode.flatMap { config.modes[$0] }?.bindings ?? [:]
-    let bindingsSnapshot = Array(targetBindings.values)
-    for binding in bindingsSnapshot where !hotkeys.keys.contains(binding.descriptionWithKeyCode) {
-        let keyCode = binding.descriptionWithKeyCode
-        let keyNotation = binding.descriptionWithKeyNotation
-        hotkeys[keyCode] = HotKey(key: binding.keyCode, modifiers: binding.modifiers, keyDownHandler: {
-            Task {
+    for binding in targetBindings.values where !hotkeys.keys.contains(binding.descriptionWithKeyCode) {
+        hotkeys[binding.descriptionWithKeyCode] = HotKey(key: binding.keyCode, modifiers: binding.modifiers, keyDownHandler: {
+            Task.startUnstructured {
                 if let activeMode {
                     broadcastEvent(.bindingTriggered(
                         mode: activeMode,
-                        binding: keyNotation,
+                        binding: binding.descriptionWithKeyNotation,
                     ))
-                    if let cmds = config.modes[activeMode]?.bindings[keyCode]?.commands, !cmds.isEmpty {
+                    let commands = config.modes[activeMode]?.bindings[binding.descriptionWithKeyCode]?.commands ?? .empty
+                    if !commands.flatten().isEmpty {
                         try await runLightSession(.hotkeyBinding, .checkServerIsEnabledOrDie()) { () throws in
-                            _ = try await cmds.runCmdSeq(.defaultEnv, .emptyStdin)
+                            _ = await commands.run(.defaultEnv, .emptyStdin)
                         }
                     }
-                    yokeAfterBinding(mode: activeMode, keyNotation)
+                    yokeAfterBinding(mode: activeMode, binding.descriptionWithKeyNotation)
                 }
             }
         })
     }
-    let targetKeys = Set(targetBindings.keys)
     for (binding, key) in hotkeys {
-        if targetKeys.contains(binding) {
-            key.isEnabled = true
-        } else {
-            key.isEnabled = false
-        }
+        key.isEnabled = targetBindings.keys.contains(binding)
     }
     let oldMode = activeMode
     activeMode = targetMode
     if oldMode != targetMode {
         broadcastEvent(.modeChanged(mode: targetMode))
-        if !config.onModeChanged.isEmpty {
-            guard let token: RunSessionGuard = .isServerEnabled else { return }
-            try await runLightSession(.onModeChanged, token) {
-                _ = try await config.onModeChanged.runCmdSeq(.defaultEnv, .emptyStdin)
-            }
-        }
+        _ = await config.onModeChanged.run(.defaultEnv, .emptyStdin)
     }
 }
 
 struct HotkeyBinding: Equatable, Sendable {
     let modifiers: NSEvent.ModifierFlags
     let keyCode: Key
-    let commands: [any Command]
+    let commands: Shell<any Command>
     let descriptionWithKeyCode: String
     let descriptionWithKeyNotation: String
 
-    init(_ modifiers: NSEvent.ModifierFlags, _ keyCode: Key, _ commands: [any Command], descriptionWithKeyNotation: String) {
+    init(_ modifiers: NSEvent.ModifierFlags, _ keyCode: Key, _ commands: Shell<any Command>, descriptionWithKeyNotation: String) {
         self.modifiers = modifiers
         self.keyCode = keyCode
         self.commands = commands
@@ -89,28 +79,27 @@ struct HotkeyBinding: Equatable, Sendable {
         lhs.modifiers == rhs.modifiers &&
             lhs.keyCode == rhs.keyCode &&
             lhs.descriptionWithKeyCode == rhs.descriptionWithKeyCode &&
-            zip(lhs.commands, rhs.commands).allSatisfy { $0.equals($1) }
+            lhs.commands.strictEquals(rhs.commands)
     }
 }
 
-func parseBindings(_ raw: Json, _ backtrace: ConfigBacktrace, _ errors: inout [ConfigParseError], _ mapping: [String: Key]) -> [String: HotkeyBinding] {
+func parseBindings(_ raw: OrderedJson, _ backtrace: ConfigBacktrace, _ c: inout ConfigParserContext, _ mapping: [String: Key]) -> [String: HotkeyBinding] {
     guard let rawTable = raw.asDictOrNil else {
-        errors += [expectedActualTypeError(expected: .table, actual: raw.tomlType, backtrace)]
+        c.errors += [expectedActualTypeDiagnostic(expected: .table, actual: raw.tomlType, backtrace)]
         return [:]
     }
     var result: [String: HotkeyBinding] = [:]
-    for (binding, rawCommand): (String, Json) in rawTable {
+    for (binding, rawCommand): (String, OrderedJson) in rawTable {
         let backtrace = backtrace + .key(binding)
         let binding = parseBinding(binding, backtrace, mapping)
-            .flatMap { modifiers, key -> ParsedConfig<HotkeyBinding> in
-                parseCommandOrCommands(rawCommand).toParsedConfig(backtrace).map {
-                    HotkeyBinding(modifiers, key, $0, descriptionWithKeyNotation: binding)
-                }
+            .map { modifiers, key -> HotkeyBinding in
+                let commands = parseShellOfCommandsForConfig(rawCommand, backtrace, &c)
+                return HotkeyBinding(modifiers, key, commands, descriptionWithKeyNotation: binding)
             }
-            .getOrNil(appendErrorTo: &errors)
+            .getOrNil(appendErrorTo: &c.errors)
         if let binding {
             if result.keys.contains(binding.descriptionWithKeyCode) {
-                errors.append(.semantic(backtrace, "'\(binding.descriptionWithKeyCode)' Binding redeclaration"))
+                c.errors.append(.init(backtrace, "'\(binding.descriptionWithKeyCode)' Binding redeclaration"))
             }
             result[binding.descriptionWithKeyCode] = binding
         }
@@ -118,17 +107,17 @@ func parseBindings(_ raw: Json, _ backtrace: ConfigBacktrace, _ errors: inout [C
     return result
 }
 
-func parseBinding(_ raw: String, _ backtrace: ConfigBacktrace, _ mapping: [String: Key]) -> ParsedConfig<(NSEvent.ModifierFlags, Key)> {
+func parseBinding(_ raw: String, _ backtrace: ConfigBacktrace, _ mapping: [String: Key]) -> ResOrConfigParseDiagnostic<(NSEvent.ModifierFlags, Key)> {
     let rawKeys = raw.split(separator: "-")
-    let modifiers: ParsedConfig<NSEvent.ModifierFlags> = rawKeys.dropLast()
+    let modifiers: ResOrConfigParseDiagnostic<NSEvent.ModifierFlags> = rawKeys.dropLast()
         .mapAllOrFailure {
-            modifiersMap[String($0)].orFailure(.semantic(backtrace, "Can't parse modifiers in '\(raw)' binding"))
+            modifiersMap[String($0)].toResult(.init(backtrace, "Can't parse modifiers in '\(raw)' binding"))
         }
         .map { NSEvent.ModifierFlags($0) }
-    let key: ParsedConfig<Key> = rawKeys.last.flatMap { mapping[String($0)] }
-        .orFailure(.semantic(backtrace, "Can't parse the key in '\(raw)' binding"))
-    return modifiers.flatMap { modifiers -> ParsedConfig<(NSEvent.ModifierFlags, Key)> in
-        key.flatMap { key -> ParsedConfig<(NSEvent.ModifierFlags, Key)> in
+    let key: ResOrConfigParseDiagnostic<Key> = rawKeys.last.flatMap { mapping[String($0)] }
+        .toResult(.init(backtrace, "Can't parse the key in '\(raw)' binding"))
+    return modifiers.flatMap { modifiers -> ResOrConfigParseDiagnostic<(NSEvent.ModifierFlags, Key)> in
+        key.flatMap { key -> ResOrConfigParseDiagnostic<(NSEvent.ModifierFlags, Key)> in
             .success((modifiers, key))
         }
     }

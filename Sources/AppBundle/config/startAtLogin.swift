@@ -6,20 +6,16 @@ import ServiceManagement
 func syncStartAtLogin() {
     cleanupPlistFromPrevVersions()
     let service = SMAppService.mainApp
-    if config.startAtLogin {
-        if isDebug {
-            print("'start-at-login = true' has no effect in debug builds")
-        } else {
-            _ = try? service.register()
-        }
-    } else {
-        _ = try? service.unregister()
+    switch true {
+        case !config.startAtLogin: _ = try? service.unregister()
+        case isDebug: print("'start-at-login = true' has no effect in debug builds")
+        default: _ = try? service.register()
     }
 }
 
 private func cleanupPlistFromPrevVersions() { // todo Drop after a couple of versions
     let launchAgentsDir = FileManager.default.homeDirectoryForCurrentUser.appending(component: "Library/LaunchAgents/")
-    Result { try FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true) }.getOrDie()
+    Res { try FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true) }.getOrDie()
     let url: URL = launchAgentsDir.appending(path: "ip7e.yoke.plist")
     try? FileManager.default.removeItem(at: url)
 }

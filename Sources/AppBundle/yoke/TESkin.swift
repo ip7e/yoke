@@ -73,7 +73,7 @@ final class TapeState: ObservableObject {
     func start() {
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 10, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task.startUnstructured { @MainActor in
                 self?.ticks += 1
             }
         }
