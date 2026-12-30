@@ -162,7 +162,7 @@ extension PersistedWorld {
         let focusedMonitor = globalFocus.workspace.workspaceMonitorInfo
         let topLeftCornerToMonitorInfo = globalUnsortedMonitorInfos.grouped { $0.rect.topLeftCorner }
 
-        var potentialOrphans: [(workspace: Workspace, windows: [Window])] = []
+        var potentialOrphans: [(workspace: Workspace, prevRoot: TilingContainer, windows: [Window])] = []
         for monitor in monitors {
             let monitorInfo = topLeftCornerToMonitorInfo[monitor.topLeftCorner]?.singleOrNil()
             for persistedWorkspace in monitor.workspaces {
@@ -174,16 +174,18 @@ extension PersistedWorld {
                 for persistedWindow in persistedWorkspace.macosUnconventionalWindows { // Will get fixed by normalizations
                     persistedWindow.id.window?.bindAsFloatingWindow(to: workspace)
                 }
-                let prevRoot = workspace.rootTilingContainer // Save prevRoot into a variable to avoid it being garbage collected earlier than needed
-                potentialOrphans.append((workspace, prevRoot.allLeafWindowsRecursive))
+                let prevRoot = workspace.rootTilingContainer
+                // TreeNode.parent is weak. relayoutWindow dies if prevRoot is garbage collected before orphans are relayouted
+                potentialOrphans.append((workspace, prevRoot, prevRoot.allLeafWindowsRecursive))
                 let prevRootIndex = prevRoot.unbindFromParent().index
                 restoreTreeRecursive(persistedWorkspace.rootTilingNode, parent: workspace, index: prevRootIndex)
             }
         }
-        for (workspace, windows) in potentialOrphans {
+        for (workspace, prevRoot, windows) in potentialOrphans {
             for window in windows where window.nodeWorkspace == nil {
                 _ = try await window.relayoutWindow(on: workspace, .cancellable, forceTile: true)
             }
+            withExtendedLifetime(prevRoot) {}
         }
         for monitor in monitors {
             for persistedWorkspace in monitor.workspaces {
