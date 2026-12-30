@@ -54,7 +54,8 @@ Sources/AppBundle/yoke/
 ├── WorkspaceMap.swift   live window positions via CGWindowList
 ├── YokeKeys.swift       independent HotKey manager (38 bindings)
 ├── YokePanel.swift      NSPanel wrapper: show/hide, passive mode
-├── YokeHUD.swift        init, config bindings (3 only), block tap, border
+├── FocusBorder.swift    border that follows the focused window, one GPU layer in a click-through overlay
+├── YokeHUD.swift        init, config bindings (3 only), block tap
 ├── OnboardingState.swift  onboarding flow, typewriter, boot sequence
 └── TESkin.swift         TE OP-1 skin
 ```
@@ -89,5 +90,4 @@ State persisted to `~/.config/yoke/onboarding.json`. Shift+P skips. "Restart Onb
 - [ ] Dark mode skin / auto-detect system appearance
 - [ ] Configurable keybindings
 - [ ] Window title labels in minimap
-- [ ] Multi-monitor support for focus border
 - [ ] Exit animation

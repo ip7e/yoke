@@ -111,7 +111,7 @@ final class YokePanel {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
         }
         panel?.orderOut(nil)
-        removeFocusBorder()
+        FocusBorder.shared.hide()
         TapeState.shared.stop()
         pollTimer?.invalidate()
         pollTimer = nil

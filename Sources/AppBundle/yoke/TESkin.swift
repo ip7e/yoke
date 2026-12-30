@@ -18,12 +18,11 @@ struct HoverView<Content: View>: View {
 struct TESkin: YokeSkin {
     var borderConfig: BorderConfig {
         BorderConfig(
-            color: (r: 0.20, g: 0.80, b: 0.90, a: 0.7),
-            glowColor: (r: 0.20, g: 0.80, b: 0.90, a: 0.35),
-            glowRadius: 14,
+            color: CGColor(red: 0.20, green: 0.80, blue: 0.90, alpha: 0.7),
+            glowColor: CGColor(red: 0.20, green: 0.80, blue: 0.90, alpha: 0.35),
+            glowRadius: 7,
             strokeWidth: 4,
-            padding: -8,
-            cornerRadius: 14,
+            cornerRadius: 16,
         )
     }
 
